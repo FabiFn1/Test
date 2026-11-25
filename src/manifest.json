@@ -53,6 +53,7 @@
  "sim/53-thread.js",
  "core/49-thread-haupt.js",
  "core/48-start.js",
+ "ui/57-ich-perspektive.js",
  "core/99-ende.html",
  "@simcode"
 ]

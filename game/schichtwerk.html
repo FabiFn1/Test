@@ -2959,6 +2959,56 @@ if(SW.desktop&&SW.desktop.erfolg)EV.an('erfolg',id=>SW.desktop.erfolg(id));
 window.__g={lwOpen,kennz,kxM,reparieren,tierUp,fx,AMT,REZ,MS,miniDraw,PATCHES,ORE,PUR,updateDeco,get byKind(){return byKind},menuOpen,menuTab,assign,F,TER,Lv,buildFund,removeFund,buildTerrain,msDraw,frame:(n)=>{for(let i=0;i<(n||1);i++){window.__once=true;frame(performance.now())}},get G(){return G},E,at,place,step,power,setTool,remove,ents,relist,give,deliver,save,load,fresh,C,scr(x,z){const v=new T.Vector3(x,YL(Lv(Math.floor(x),Math.floor(z))),z).project(cam);return[(v.x+1)/2*innerWidth,(1-v.y)/2*innerHeight]},get tool(){return tool},get sel(){return sel},get nets(){return nets},get machines(){return machines},get belts(){return belts}};
 Promise.all(pending).then(()=>new Promise(r=>setTimeout(r,60))).then(()=>{makeIcons();const hadSave=load();if(!hadSave)fresh();buildTerrain();dirtyF=true;miniDraw();setSpeed(1);SHELL.boot(hadSave);msDraw();toolsDraw();power();C.x=C.tx;C.z=C.tz;requestAnimationFrame(frame)});
 
+/* ====== Ich-Perspektive (zum Ansehen der Fabrik aus der Nähe) ======
+   Taste P schaltet um. Maus: umsehen (Mauszeiger wird gefangen), W A S D: laufen, Umschalt: rennen, Leertaste: springen.
+   Esc oder P: zurück zur Draufsicht. Gebäude sind fest, Bänder und Straßen kann man betreten.
+   Augenhöhe wie die Arbeiter im Werk (ein Feld ≈ vier Meter). Bauen ist in dieser Ansicht aus. */
+const ICH={an:false,x:0,z:0,y:0,vy:0,yaw:0,pitch:0,tasten:{},alt:null,AUGE:.42,boden:true};
+const ICH_FREI={strasse:1,gleis:1};
+function ichBegehbar(x,z){const i=Math.floor(z)*N+Math.floor(x);if(x<1||z<1||x>=N-1||z>=N-1||TER[i]<1)return false;const e=at(Math.floor(x),Math.floor(z));return!e||isBelt(e)||!!ICH_FREI[e.k]}
+function ichBoden(x,z){return YL(Lv(Math.floor(x),Math.floor(z)))}
+function ichAn(){if(ICH.an||!G||SHELL.titel)return;ICH.an=true;
+ // Startpunkt: Mitte des Bildschirms, auf das nächste freie Feld gesetzt
+ let x=C.x,z=C.z;for(let r=0;r<30&&!ichBegehbar(x,z);r++){let f=false;for(let a=0;a<16&&!f;a++){const q=a/16*6.283,nx=C.x+Math.cos(q)*r,nz=C.z+Math.sin(q)*r;if(ichBegehbar(nx,nz)){x=nx;z=nz;f=true}}if(f)break}
+ Object.assign(ICH,{x,z,y:ichBoden(x,z),vy:0,yaw:C.yaw+Math.PI,pitch:0,tasten:{},alt:{fov:cam.fov,near:cam.near,dist:C.tdist}});
+ cam.fov=70;cam.near=.03;cam.updateProjectionMatrix();C.tdist=C.dist=20;
+ $('ichKreuz').hidden=false;document.body.classList.add('ich');try{canvas.requestPointerLock()}catch(e){}
+ toast('Ich-Perspektive: Maus umsehen · WASD laufen · Umschalt rennen · Leertaste springen · P oder Esc zurück')}
+function ichAus(){if(!ICH.an)return;ICH.an=false;const a=ICH.alt;cam.fov=a.fov;cam.near=a.near;cam.updateProjectionMatrix();
+ C.tx=C.x=ICH.x;C.tz=C.z=ICH.z;C.tdist=C.dist=Math.max(30,a.dist);C.tyaw=C.yaw=ICH.yaw-Math.PI;
+ $('ichKreuz').hidden=true;document.body.classList.remove('ich');if(document.pointerLockElement)document.exitPointerLock()}
+// Fadenkreuz und Hinweis
+{const d=document.createElement('div');d.id='ichKreuz';d.hidden=true;d.innerHTML='<div class="ichPunkt"></div><div class="ichHilfe">P / Esc: zurück · Umschalt: rennen · Leertaste: springen</div>';document.body.appendChild(d);
+ const s=document.createElement('style');s.textContent='#ichKreuz{position:fixed;inset:0;pointer-events:none;z-index:50}#ichKreuz .ichPunkt{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.55)}#ichKreuz .ichHilfe{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);font:13px system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.45);padding:5px 12px;border-radius:6px}body.ich #leiste,body.ich #mini,body.ich #ms,body.ich #insp,body.ich #tip{visibility:hidden}';document.head.appendChild(s)}
+// Tasten: in der Ich-Perspektive vor allen anderen Bedienungen abfangen
+addEventListener('keydown',ev=>{if(ev.target.tagName==='INPUT')return;const k=ev.key.toLowerCase();
+ if(k==='p'&&!ev.repeat&&!SHELL.titel&&$('menu').hidden&&$('lw').hidden){ev.preventDefault();ev.stopImmediatePropagation();ICH.an?ichAus():ichAn();return}
+ if(!ICH.an)return;if(k==='escape'){ichAus();ev.preventDefault();ev.stopImmediatePropagation();return}
+ ICH.tasten[k]=true;if(k===' '&&ICH.boden){ICH.vy=2.2;ICH.boden=false}ev.preventDefault();ev.stopImmediatePropagation()},true);
+addEventListener('keyup',ev=>{if(ICH.an)ICH.tasten[ev.key.toLowerCase()]=false},true);
+// Maus: umsehen; Klicks und Mausrad gehen nicht an das Bauen
+document.addEventListener('mousemove',ev=>{if(!ICH.an||document.pointerLockElement!==canvas)return;ICH.yaw-=ev.movementX*.0022*(SET.kamera||1);ICH.pitch=T.MathUtils.clamp(ICH.pitch-ev.movementY*.0022*(SET.kamera||1),-1.45,1.45)});
+for(const t of['pointerdown','pointerup','click','wheel','contextmenu'])canvas.addEventListener(t,ev=>{if(!ICH.an)return;ev.stopImmediatePropagation();ev.preventDefault();if(t==='pointerdown'&&document.pointerLockElement!==canvas)try{canvas.requestPointerLock()}catch(e){}},{capture:true,passive:false});
+// Esc beendet den gefangenen Mauszeiger im Browser selbst: dann zurück zur Draufsicht
+document.addEventListener('pointerlockchange',()=>{if(ICH.an&&document.pointerLockElement!==canvas)ichAus()});
+// Laufen mit einfacher Kollision (Achsen getrennt, damit man an Wänden entlanggleitet)
+function ichLaufen(dt){const t=ICH.tasten;let f=0,s=0;if(t.w||t.arrowup)f+=1;if(t.s||t.arrowdown)f-=1;if(t.a||t.arrowleft)s-=1;if(t.d||t.arrowright)s+=1;
+ const v=(t.shift?3.6:1.3)*dt,l=Math.hypot(f,s)||1,sy=Math.sin(ICH.yaw),cy=Math.cos(ICH.yaw);
+ // Blickrichtung: -z im Kameraraum, gedreht um yaw
+ const dx=(-sy*f+cy*s)/l*v,dz=(-cy*f-sy*s)/l*v,R=.12;
+ const frei=(x,z)=>ichBegehbar(x+R,z+R)&&ichBegehbar(x-R,z+R)&&ichBegehbar(x+R,z-R)&&ichBegehbar(x-R,z-R);
+ if(dx&&frei(ICH.x+dx,ICH.z))ICH.x+=dx;if(dz&&frei(ICH.x,ICH.z+dz))ICH.z+=dz;
+ const b=ichBoden(ICH.x,ICH.z);ICH.vy-=7*dt;ICH.y+=ICH.vy*dt;if(ICH.y<=b){ICH.y=b;ICH.vy=0;ICH.boden=true}else if(ICH.y-b>.02)ICH.boden=false;
+ // Auf Treppen und Fundamente: höchstens eine kleine Stufe gleitend
+ if(ICH.boden&&b>ICH.y)ICH.y=b}
+{const _p=panKeys;panKeys=function(dt){if(ICH.an){ichLaufen(dt);return}_p(dt)}}
+{const _c=camUp;camUp=function(dt){if(!ICH.an)return _c(dt);
+ // Gelände, Schatten und Feinheiten folgen dem Standort
+ C.tx=C.x=ICH.x;C.tz=C.z=ICH.z;C.tdist=C.dist=20;_c(dt);
+ const wipp=ICH.boden&&(ICH.tasten.w||ICH.tasten.s||ICH.tasten.a||ICH.tasten.d)?Math.sin(performance.now()/(ICH.tasten.shift?70:110))*.008:0;
+ cam.position.set(ICH.x,ICH.y+ICH.AUGE+wipp,ICH.z);cam.rotation.set(ICH.pitch,ICH.yaw,0,'YXZ')}}
+// Menü, Leitwarte oder Titel öffnen: Ich-Perspektive beenden
+setInterval(()=>{if(ICH.an&&(SHELL.titel||!$('menu').hidden||!$('lw').hidden))ichAus()},300);
 </script>
 <script type="text/plain" id="simcode">var SW=(function(i){"use strict";class f{constructor(){this.liste=new Map}an(t,e,l=0){const r=this.liste.get(t)??[];return r.push({fn:e,rang:l}),r.sort((a,n)=>a.rang-n.rang),this.liste.set(t,r),()=>this.aus(t,e)}aus(t,e){const l=this.liste.get(t);if(!l)return;const r=l.findIndex(a=>a.fn===e);r>=0&&l.splice(r,1)}melde(t,...e){const l=this.liste.get(t);if(l)for(const r of l.slice())try{r.fn(...e)}catch(a){console.error(`Fehler im Hörer für „${t}“`,a)}}anzahl(t){return this.liste.get(t)?.length??0}}const g="schichtwerk";class S{getItem(t){try{return localStorage.getItem(t)}catch{return null}}setItem(t,e){localStorage.setItem(t,e)}removeItem(t){try{localStorage.removeItem(t)}catch{}}}class d{constructor(t,e){if(this.nativ=t,this.daten=new Map(Object.entries(t.alleLesen())),this.daten.size===0&&e&&typeof e.key=="function")for(let l=0;l<(e.length??0);l++){const r=e.key(l);if(!r||!r.startsWith(g))continue;const a=e.getItem(r);a!==null&&this.setItem(r,a)}}getItem(t){return this.daten.has(t)?this.daten.get(t):null}setItem(t,e){this.daten.set(t,e),this.nativ.schreiben(t,e)}removeItem(t){this.daten.delete(t)&&this.nativ.loeschen(t)}}function m(s){if(s)try{return new d(s,typeof localStorage<"u"?localStorage:void 0)}catch(t){console.error("Dateiablage nicht verfügbar, nutze localStorage",t)}return new S}class w{constructor(t){if(this.rest=0,this.schritte=0,!(t.hz>0))throw new Error("hz muss größer als 0 sein");this.h=1/t.hz,this.max=Math.max(1,t.maxSchritte|0),this.schritt=t.schritt}vor(t){if(!(t>0))return 0;this.rest+=t;let e=0;for(;this.rest>=this.h&&e<this.max;)this.schritt(this.h),this.rest-=this.h,e++;return e===this.max&&this.rest>=this.h&&(this.rest=0),this.schritte+=e,e}get alpha(){return Math.min(1,this.rest/this.h)}zuruecksetzen(){this.rest=0}}class I{constructor(){this.letzt=-1/0,this.bilder=0}faellig(t,e){return e>0&&t-this.letzt<1e3/e-1.2?!1:(this.letzt=t,this.bilder++,!0)}}class v{constructor(t,e){this.netz=t,this.platz=e,this.n=0,this.verworfen=0}beginne(){this.n=0,this.verworfen=0}setze(t,e){return this.n>=this.platz?(this.verworfen++,!1):(this.netz.setMatrixAt(this.n,t),e!==void 0&&this.netz.setColorAt&&this.netz.setColorAt(this.n,e),this.n++,!0)}setzeDirekt(t,e,l,r,a){const n=this.netz.instanceMatrix.array;if(!n)throw new Error("Netz ohne instanceMatrix.array");if(this.n>=this.platz)return this.verworfen++,!1;const h=this.n*16;n[h]=r,n[h+1]=0,n[h+2]=0,n[h+3]=0,n[h+4]=0,n[h+5]=r,n[h+6]=0,n[h+7]=0,n[h+8]=0,n[h+9]=0,n[h+10]=r,n[h+11]=0,n[h+12]=t,n[h+13]=e,n[h+14]=l,n[h+15]=1;const c=this.netz.instanceColor?.array;if(a&&c){const u=this.n*3;c[u]=a.r,c[u+1]=a.g,c[u+2]=a.b}return this.n++,!0}abschliessen(){this.netz.count=this.n,this.netz.instanceMatrix.needsUpdate=!0,this.netz.instanceColor&&(this.netz.instanceColor.needsUpdate=!0)}}const o=5,b=3;function y(s,t){return{stock:{...s},ms:0,del:{},total:{},speed:1,won:!1,help:!1,cam:null,v:o,carve:[],rockets:0,cr:500,arb:3,...t??{}}}function E(s){return!s||(s.v??0)<o}const k=s=>`schichtwerk-${s}`,A=s=>`schichtwerk-meta-${s}`,M=s=>`schichtwerk-alt-${s}`,P=s=>+s.split("-")[1]||1;function p(s,t){const e={ms:s.ms,t:s.t??0,schw:s.schw,frei:s.frei,seed:s.seed??0};return t!==void 0&&(e.d=t),e}const z=globalThis.swNativ,D=z,N=m(z),T=new f;return i.Bildtakt=I,i.DateiAblage=d,i.Ereignisse=f,i.InstanzPuffer=v,i.PLAETZE=b,i.SPIELSTAND_VERSION=o,i.Simulationsschleife=w,i.ablageWaehlen=m,i.altSchluessel=M,i.desktop=D,i.ereignisse=T,i.istVeraltet=E,i.metaSchluessel=A,i.neuerSpielstand=y,i.platzInfo=p,i.platzSchluessel=k,i.platzVon=P,i.speicher=N,Object.defineProperty(i,Symbol.toStringTag,{value:"Module"}),i})({});
 
