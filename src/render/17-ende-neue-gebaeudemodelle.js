@@ -18,7 +18,7 @@ function rebuildB(){shapes();const c={0:0,1:0,'-1':0,u:0,d:0};for(const b of bel
  for(const s in BM)BM[s].forEach(m=>{m.count=c[s];m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true});dirtyB=false}
 // Fundamente
 const FM=MODELS.fundament.map(q=>inst(q,16000));let dirtyF=true;
-function rebuildF(){let n=0;dm.rotation.set(0,0,0);dm.scale.set(1,1,1);for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x;if(F[i]>TER[i])for(let l=F[i];l>TER[i]&&n<16000;l--){dm.position.set(x+.5,YL(l),y+.5);dm.updateMatrix();for(const m of FM)m.setMatrixAt(n,dm.matrix);n++}}for(const m of FM){m.count=n;m.instanceMatrix.needsUpdate=true}drawGrid(true);dirtyF=false}
+function rebuildF(){let n=0;dm.rotation.set(0,0,0);dm.scale.set(1,1,1);for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x;if(F[i]>TER[i])for(let l=F[i];l>TER[i]&&n<16000;l--){dm.position.set(x+.5,YL(l),y+.5);dm.rotation.y=((x*7+y*13+l)&3)*Math.PI/2;dm.updateMatrix();for(const m of FM)m.setMatrixAt(n,dm.matrix);n++}}dm.rotation.y=0;for(const m of FM){m.count=n;m.instanceMatrix.needsUpdate=true}drawGrid(true);dirtyF=false}
 // Material auf Bändern
 const IG={lump:new T.DodecahedronGeometry(.12),plate:new T.BoxGeometry(.3,.06,.3),part:new T.CylinderGeometry(.13,.13,.11,8)};const IM={};const IC=60000;
 for(const t in IG){const m=new T.InstancedMesh(IG[t],new T.MeshStandardMaterial({roughness:.5,metalness:t==='lump'?0:.45,flatShading:t==='lump'}),IC);m.count=0;m.frustumCulled=false;m.castShadow=false;m.setColorAt(0,new T.Color(1,1,1));scene.add(m);IM[t]=m}

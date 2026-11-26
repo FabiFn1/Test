@@ -12,5 +12,6 @@
  "geroell": "rocky_terrain_02",
  "pflanzen/blatt": "shrub_03 (Modell, Blatt-Atlas)",
  "pflanzen/gras": "grass_medium_01 (Modell, Gras-Atlas)",
- "rinde": "bark_brown_02"
+ "rinde": "bark_brown_02",
+ "asphalt": "asphalt_02"
 }

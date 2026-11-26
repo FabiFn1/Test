@@ -79,7 +79,12 @@ def _socket_vor(nt, b, eingang):
     return l.from_socket if l else None
 
 
+# Fotos in echter Größe: ein Spielfeld (1 Einheit) ≈ 2 m; ohne diesen Faktor wirken Ziegel, Blech und Beton etwa doppelt so groß
+FOTO_MASS = 0.45
+
+
 def _bild(nt, satz, art, skala, farbig):
+    skala *= FOTO_MASS
     pfad = os.path.join(TEX, f"{satz}_{art}.jpg")
     t = nt.nodes.new("ShaderNodeTexImage")
     t.image = bpy.data.images.load(pfad, check_existing=True)
@@ -631,6 +636,8 @@ def _backe(ob, typ, groesse, filt=None, name="bake"):
         nt.nodes.active = n
     s = bpy.context.scene
     s.render.bake.margin = 6
+    # Nur die Verdeckung braucht viele Strahlen; Farbe, Rauheit, Normalen und Metall sind fast rauschfrei
+    s.cycles.samples = {"AO": 32, "DIFFUSE": 8}.get(typ, 4)
     bpy.ops.object.select_all(action="DESELECT")
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
@@ -695,6 +702,7 @@ def _netz(ob, relativ=False):
 
 
 def ausgeben(name, teile, leuchtend=(), bewegt=(), groesse=1024, punkte=None):
+    groesse = min(2048, groesse * 2)  # doppelt so fein wie ursprünglich angegeben: Gebäude werden auch aus der Nähe (Ich-Perspektive) gesehen
     """bewegt: [(objekte, drehpunkt, spielmaterial)] – drehen sich im Spiel um die senkrechte Achse durch den Drehpunkt.
     Sie werden nicht gebacken, sondern nutzen ein Material des Spiels (z. B. 'Lack_Dunkel')."""
     """teile: Objekte, die in den Atlas gebacken werden. leuchtend: Objekte mit Leuchtmaterial (bleiben einzeln, Spielmaterial 'Glut').
@@ -832,8 +840,23 @@ class Satz:
         self.licht = leuchten("Licht", (0.55, 0.85, 1.0), 4.0)
 
 
+def personaltuer(S, x, y, achse="x", seite=-1, z0=0.12):
+    """Tür in Menschengröße (2 m hoch) mit Zarge, Klinke, Vordach, Wandleuchte und Stufe. achse: Wandnormale, seite: nach außen."""
+    def q(nm, mat, b, d, h, dx=0.0, dz=0.0, aus=0.0, fase=0.006):
+        if achse == "x":
+            return quader(nm, mat, (d, b, h), (x + aus * seite, y + dx, z0 + dz), fase)
+        return quader(nm, mat, (b, d, h), (x + dx, y + aus * seite, z0 + dz), fase)
+    return [q("Zarge", S.rahmen, 0.5, 0.05, 1.06, dz=0.53, aus=0.015),
+            q("Tuerblatt", S.grau, 0.42, 0.03, 1.0, dz=0.5, aus=0.035),
+            q("Klinke", S.stahl, 0.07, 0.03, 0.015, dx=0.15, dz=0.5, aus=0.06, fase=0.0),
+            q("Schild", S.gruen, 0.12, 0.01, 0.07, dz=1.14, aus=0.03, fase=0.0),
+            q("Vordach", S.stahl_d, 0.7, 0.32, 0.03, dz=1.22, aus=0.17),
+            q("Wandleuchte", S.stahl_d, 0.08, 0.06, 0.1, dx=0.32, dz=0.95, aus=0.04),
+            q("Stufe", S.beton_h, 0.62, 0.3, 0.07, dz=-0.03, aus=0.15, fase=0.01)]
+
+
 def halle(S, x0, x1, y0, y1, traufe, dach="sattel", wand=None, sockel=None, sockel_h=0.5, first=None,
-          fenster_seiten=("y0", "y1"), stuetzen=None, z0=0.12):
+          fenster_seiten=("y0", "y1"), stuetzen=None, z0=0.12, tuer=True):
     """Werkhalle: Sockel, Wand, Stützen, Fensterbänder, Dach ('sattel' First entlang X, 'pult', 'flach', 'shed'), Rinnen, Fallrohre."""
     wand = wand or S.wand
     sockel = sockel or S.ziegel
@@ -885,6 +908,8 @@ def halle(S, x0, x1, y0, y1, traufe, dach="sattel", wand=None, sockel=None, sock
     for x in (x0 + 0.05, x1 - 0.05):
         for y in (y0 - 0.07, y1 + 0.07):
             t.append(zylinder("Fallrohr", S.stahl, 0.026, traufe - z0, (x, y, z0 + (traufe - z0) / 2), ecken=10))
+    if tuer and D >= 0.9 and traufe - z0 >= 1.2:
+        t += personaltuer(S, x0, cy + D * 0.22, "x", -1, z0)
     return t
 
 
