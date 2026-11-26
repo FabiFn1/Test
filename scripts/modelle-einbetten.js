@@ -23,6 +23,9 @@ if (fs.existsSync(path.join(um, 'pflanzen.json'))) {
   foto.pflanzen = { geo: JSON.parse(fs.readFileSync(path.join(um, 'pflanzen.json'), 'utf8')), tex: {} };
   for (const n of ['nadel', 'laub', 'bluete', 'gras']) foto.pflanzen.tex[n] = { farbe: 'data:image/jpeg;base64,' + fs.readFileSync(path.join(um, `${n}_farbe.jpg`)).toString('base64'), alpha: 'data:image/jpeg;base64,' + fs.readFileSync(path.join(um, `${n}_alpha.jpg`)).toString('base64') };
 }
+// Arbeiter (blender/arbeiter.py): Geometrie mit Farben und Gelenk-Kennungen
+const fig = path.join(ein, 'figuren', 'arbeiter.json');
+if (fs.existsSync(fig)) foto.arbeiter = JSON.parse(fs.readFileSync(fig, 'utf8'));
 const js = '/* ====== In Blender gebaute Modelle (erzeugt von scripts/modelle-einbetten.js, nicht von Hand ändern) ====== */\nconst BLENDER=' + JSON.stringify(daten) + ';\nconst FOTO=' + JSON.stringify(foto) + ';\n';
 fs.writeFileSync(path.join(root, 'src', 'assets', '16-blender-modelle.js'), js);
 console.log(`${Object.keys(daten).length} Modelle eingebettet (${(js.length / 1e6).toFixed(2)} MB): ${Object.keys(daten).join(', ')}`);

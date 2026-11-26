@@ -701,7 +701,8 @@ def _netz(ob, relativ=False):
             "i": b64(idx, np.uint16 if len(pos) // 3 < 65536 else np.uint32), "n_ecken": len(pos) // 3, "n_dreiecke": len(idx) // 3}
 
 
-def ausgeben(name, teile, leuchtend=(), bewegt=(), groesse=1024, punkte=None):
+def ausgeben(name, teile, leuchtend=(), bewegt=(), groesse=1024, punkte=None, spielteile=()):
+    """spielteile: [(objekte, spielmaterial)] – feste Teile mit einem Material des Spiels (z. B. das laufende 'Band' oder der je Bandstufe gefärbte 'Rahmen'), mit eigener UV-Abwicklung."""
     groesse = min(2048, groesse * 2)  # doppelt so fein wie ursprünglich angegeben: Gebäude werden auch aus der Nähe (Ich-Perspektive) gesehen
     """bewegt: [(objekte, drehpunkt, spielmaterial)] – drehen sich im Spiel um die senkrechte Achse durch den Drehpunkt.
     Sie werden nicht gebacken, sondern nutzen ein Material des Spiels (z. B. 'Lack_Dunkel')."""
@@ -734,6 +735,9 @@ def ausgeben(name, teile, leuchtend=(), bewegt=(), groesse=1024, punkte=None):
         glut = _verbinden(list(leuchtend), name + "_glut")
         leuchtend = [glut]
         teile_json.append({**_netz(glut), "m": "Glut"})
+    for obs, spielmat in spielteile:
+        o = _verbinden(list(obs), name + "_" + spielmat)
+        teile_json.append({**_netz(o), "m": spielmat})
     for obs, dp, spielmat in bewegt:
         o = _verbinden(list(obs), name + "_dreh")
         bpy.ops.object.select_all(action="DESELECT")
