@@ -21,6 +21,6 @@
  UM.weste=[0xf26a1b,0xe8d21f,0xf26a1b,0xd8342a,0xf26a1b].map(h=>new T.Color(h))})();
 {const _z=lebenZeichnen;lebenZeichnen=function(){_z();UM.leute.count=0;const L=UM.figur,Kk=UM.kiste,A=L.geometry.attributes.aW,o=GB.ob;let n=0,nk=0;
  if(!SHELL.titel)for(const w of ARB.w){if(n>=120)break;if(Math.abs(w.x-C.x)>150||Math.abs(w.y-C.z)>150)continue;const tx=Math.floor(w.x),ty=Math.floor(w.y),y=YL(Lv(tx,ty)),geht=!!w.path,arbeitet=w.job&&!w.path&&w.typ!=='trag',r=w.r||0;
-  o.position.set(w.x,y+(geht?Math.abs(Math.sin(GB.t*9+n*1.7))*.012:0),w.y);o.rotation.set(0,r,0);o.scale.setScalar(1.3);o.updateMatrix();L.setMatrixAt(n,o.matrix);L.setColorAt(n,UM.weste[w.typ==='rep'&&w.job?3:w.typ==='bau'&&w.job?1:0]);A.array[n*2]=geht?(w.last?.55:1):arbeitet?-1:0;A.array[n*2+1]=n*1.7;n++;
+  o.position.set(w.x,y+(geht?Math.abs(Math.sin(GB.t*9+n*1.7))*.012:0),w.y);o.rotation.set(0,r,0);o.scale.setScalar(typeof ICH!=='undefined'&&ICH.an?2:1.3);o.updateMatrix();L.setMatrixAt(n,o.matrix);L.setColorAt(n,UM.weste[w.typ==='rep'&&w.job?3:w.typ==='bau'&&w.job?1:0]);A.array[n*2]=geht?(w.last?.55:1):arbeitet?-1:0;A.array[n*2+1]=n*1.7;n++;
   if(w.last&&nk<60){o.position.set(w.x+Math.cos(r)*.1,y+.36,w.y-Math.sin(r)*.1);o.scale.setScalar(1);o.updateMatrix();Kk.setMatrixAt(nk++,o.matrix)}}
  L.count=n;Kk.count=nk;L.instanceMatrix.needsUpdate=true;Kk.instanceMatrix.needsUpdate=true;A.needsUpdate=true;if(L.instanceColor)L.instanceColor.needsUpdate=true}}
