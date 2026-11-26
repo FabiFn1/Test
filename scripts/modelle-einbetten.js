@@ -13,9 +13,15 @@ for (const f of fs.readdirSync(ein).filter((f) => f.endsWith('.json')).sort()) {
 // Foto-Texturen für Boden und Gestein (CC0, Poly Haven; Quellen in blender/texturen/quellen.json)
 const tex = path.join(root, 'blender', 'texturen');
 const foto = {};
-for (const [name, arten] of Object.entries({ fels: ['farbe', 'normal'], waldboden: ['farbe'], geroell: ['farbe'] })) {
+for (const [name, arten] of Object.entries({ fels: ['farbe', 'normal'], waldboden: ['farbe'], geroell: ['farbe'], rinde: ['farbe', 'normal'] })) {
   foto[name] = {};
   for (const a of arten) foto[name][a] = 'data:image/jpeg;base64,' + fs.readFileSync(path.join(tex, `${name}_${a}.jpg`)).toString('base64');
+}
+// Pflanzen: Karten-Texturen (blender/umwelt_karten.py) und Geometrie (blender/pflanzen.py)
+const um = path.join(ein, 'umwelt');
+if (fs.existsSync(path.join(um, 'pflanzen.json'))) {
+  foto.pflanzen = { geo: JSON.parse(fs.readFileSync(path.join(um, 'pflanzen.json'), 'utf8')), tex: {} };
+  for (const n of ['nadel', 'laub', 'bluete', 'gras']) foto.pflanzen.tex[n] = { farbe: 'data:image/jpeg;base64,' + fs.readFileSync(path.join(um, `${n}_farbe.jpg`)).toString('base64'), alpha: 'data:image/jpeg;base64,' + fs.readFileSync(path.join(um, `${n}_alpha.jpg`)).toString('base64') };
 }
 const js = '/* ====== In Blender gebaute Modelle (erzeugt von scripts/modelle-einbetten.js, nicht von Hand ändern) ====== */\nconst BLENDER=' + JSON.stringify(daten) + ';\nconst FOTO=' + JSON.stringify(foto) + ';\n';
 fs.writeFileSync(path.join(root, 'src', 'assets', '16-blender-modelle.js'), js);

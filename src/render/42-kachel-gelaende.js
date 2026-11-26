@@ -38,7 +38,7 @@ function kachelDeko(k){const CH=KA.CH,lod=k.lod,Li={},ob=new T.Object3D(),cl=new
   if(d>36&&nz>.56&&R()<.05){const s=.75+R()*.7,ry=R()*6.28,px=x+.2+R()*.6,pz=y+.2+R()*.6;put('laubS',i,px,h,pz,s,s,s,ry,0,null);put('laubK',i,px,h,pz,s,s*(.9+R()*.25),s,ry,0,pick(UMC.gruen))}
   else if(d>30&&nz>.5&&R()<.06){const s=.7+R()*.9;put('busch',i,x+R(),h,y+R(),s,s,s,R()*6.28,0,pick(UMC.gruen))}
   else if(R()<.005){const s=.14+R()*.22;put('fels',i,x+R(),h+s*.25,y+R(),s,s*(.6+R()*.4),s,R()*6.28,0,pick(UMC.fels))}
-  if(nb>.61&&R()<.6){const pal=UMC.blume[Math.min(3,Math.floor(kaN(KA.np,x,y)*4))];for(let q=0;q<3;q++){const s=.7+R()*.7;put('blume',i,x+R(),h+.2+R()*.14,y+R(),s,1,s,0,0,pal[R()<.7?0:1])}}}
+  if(nb>.61&&R()<.6){const pal=UMC.blume[Math.min(3,Math.floor(kaN(KA.np,x,y)*4))];for(let q=0;q<3;q++){const s=.7+R()*.7;put('blume',i,x+R(),h+.1+R()*.1,y+R(),s,1,s,0,0,pal[R()<.7?0:1])}}}
  const GM={rock:[ROCKG,rockMat],coal:[ROCKG,coalMat],shard:[SHARDG,shardMat],pool:[POOLG,poolMat],nadel:[UM.nadelG,UM.nadelM],stamm:[TREEPARTS()[2][0],KA.stammM],laubS:[UM.geo.laubS,UM.mat.laubS],laubK:[UM.geo.laubK,UM.mat.laubK],busch:[UM.geo.busch,UM.mat.busch],fels:[UM.geo.fels,UM.mat.fels],blume:[UM.geo.blume,UM.mat.blume],schilf:[UM.geo.schilf,UM.mat.schilf]},ohneS={pool:1,blume:1,schilf:1};
  for(const key in Li){const it=Li[key],q=GM[key],m=new T.InstancedMesh(q[0],q[1],it.length);it.forEach((t,j)=>{m.setMatrixAt(j,t.m);if(t.col)m.setColorAt(j,t.col);if(!lod){let a=KA.deco.get(t.tile);if(!a){a=[];KA.deco.set(t.tile,a);k.tiles.push(t.tile)}a.push([m,j])}});
   m.castShadow=!lod&&!ohneS[key];m.receiveShadow=true;m.computeBoundingSphere();if(!lod)m.userData.b=m.instanceMatrix.array.slice();k.gr.add(m)}}

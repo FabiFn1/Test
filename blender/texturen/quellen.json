@@ -9,5 +9,8 @@
  "blech_blau": "blue_metal_plate",
  "fels": "rock_face_03",
  "waldboden": "forrest_ground_01",
- "geroell": "rocky_terrain_02"
+ "geroell": "rocky_terrain_02",
+ "pflanzen/blatt": "shrub_03 (Modell, Blatt-Atlas)",
+ "pflanzen/gras": "grass_medium_01 (Modell, Gras-Atlas)",
+ "rinde": "bark_brown_02"
 }

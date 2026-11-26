@@ -40,6 +40,7 @@
  "ui/40-wartungsuebersicht.js",
  "sim/41-mitarbeiter.js",
  "render/42-kachel-gelaende.js",
+ "render/34c-pflanzen.js",
  "sim/43-traeger.js",
  "render/44-bessere-figuren.js",
  "sim/45-ersatzteile-nach-schaden.js",
