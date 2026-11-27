@@ -26,6 +26,8 @@ if (fs.existsSync(path.join(um, 'pflanzen.json'))) {
 // Arbeiter (blender/arbeiter.py): Geometrie mit Farben und Gelenk-Kennungen
 const fig = path.join(ein, 'figuren', 'arbeiter.json');
 if (fs.existsSync(fig)) foto.arbeiter = JSON.parse(fs.readFileSync(fig, 'utf8'));
+const tl = path.join(ein, 'figuren', 'teile.json');
+if (fs.existsSync(tl)) foto.teile = JSON.parse(fs.readFileSync(tl, 'utf8'));
 const js = '/* ====== In Blender gebaute Modelle (erzeugt von scripts/modelle-einbetten.js, nicht von Hand ändern) ====== */\nconst BLENDER=' + JSON.stringify(daten) + ';\nconst FOTO=' + JSON.stringify(foto) + ';\n';
 fs.writeFileSync(path.join(root, 'src', 'assets', '16-blender-modelle.js'), js);
 console.log(`${Object.keys(daten).length} Modelle eingebettet (${(js.length / 1e6).toFixed(2)} MB): ${Object.keys(daten).join(', ')}`);

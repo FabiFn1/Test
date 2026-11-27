@@ -23,6 +23,8 @@ function rebuildF(){let n=0;dm.rotation.set(0,0,0);dm.scale.set(1,1,1);for(let y
 const IG={lump:new T.DodecahedronGeometry(.12),plate:new T.BoxGeometry(.3,.06,.3),part:new T.CylinderGeometry(.13,.13,.11,8)};const IM={};const IC=60000;
 for(const t in IG){const m=new T.InstancedMesh(IG[t],new T.MeshStandardMaterial({roughness:.5,metalness:t==='lump'?0:.45,flatShading:t==='lump'}),IC);m.count=0;m.frustumCulled=false;m.castShadow=false;m.setColorAt(0,new T.Color(1,1,1));scene.add(m);IM[t]=m}
 const icol={};for(const k in ITEMS)icol[k]=new T.Color(ITEMS[k][1]);
+// Form je Material (wird von render/58-teile.js mit den Blender-Formen gefüllt; sonst die Grundform aus ITEMS)
+const IFORM={};
 const IY=.345+.06;
 const IP={};for(const t in IM)IP[t]=new SW.InstanzPuffer(IM[t],IC);const IP_NETZE=Object.values(IM);
 let itemBild=0;
@@ -34,7 +36,7 @@ function sichtFeld(){const r=new T.Raycaster(),v=new T.Vector2(),pl=new T.Plane(
  SICHT[0]=x0-6;SICHT[1]=z0-6;SICHT[2]=x1+6;SICHT[3]=z1+6}
 // Teile auf Bändern: Matrizen und Farben direkt in die Puffer schreiben (keine Object3D-Rechnung je Teil)
 function drawItems(){const weit=C.dist>200,gr=weit?Math.min(2.8,C.dist/200):1;if(weit&&++itemBild%2)return;sichtFeld();const[sx0,sz0,sx1,sz1]=SICHT;
- for(const t in IP)IP[t].beginne();const put=(k,x,y,z)=>IP[ITEMS[k][2]].setzeDirekt(x,y,z,gr,icol[k]);
+ for(const t in IP)IP[t].beginne();const put=(k,x,y,z)=>IP[IFORM[k]||ITEMS[k][2]].setzeDirekt(x,y,z,gr,icol[k]);
  for(const b of belts){if(b.k==='leitung'||b.hh||!b.it.length||b.x<sx0||b.x>sx1||b.y<sz0||b.y>sz1)continue;const d=b.r,cx=b.x+.5,cz=b.y+.5,dx=DX[d],dy=DY[d],y0=YL(b.z),ex=paused?0:SIM.rest*K[b.k].v;let pv=2,zz=0;for(const q of b.it){const qt=Math.max(q.t,Math.min(q.t+ex,pv-GAP,1));pv=qt;if(weit&&zz++&1)continue;let lx,lz,yy=0;if(b.cv===0){lx=-.5+qt;lz=0;if(b.sl){const u=qt*qt*(3-2*qt);yy=b.sl>0?u*H:(1-u)*H}}else{const f=qt*Math.PI/2;lx=.5-.5*Math.cos(f);lz=b.cv*(.5-.5*Math.sin(f))}put(q.k,cx+lx*dx-lz*dy,IY+y0+yy,cz+lx*dy+lz*dx)}}
  for(const e of splits){if(e.k!=='kreuzung'||e.x<sx0||e.x>sx1||e.y<sz0||e.y>sz1)continue;const cx=e.x+.5,cz=e.y+.5;for(const l of e.sl)for(const q of l){const up=q.d%2===e.r%2,lx=-.5+q.t;put(q.k,cx+lx*DX[q.d],IY+YL(e.z)+(up?.44*Math.sin(Math.PI*q.t):0),cz+lx*DY[q.d])}}
  for(const t in IP)IP[t].abschliessen()}

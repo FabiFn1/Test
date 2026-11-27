@@ -117,5 +117,6 @@ def band(art):
     vorschau(None, os.path.join(AUS, name + "_vorschau.png"), abstand=2.4, hoehe=1.5, z_mitte=0.3)
 
 
-for a in sys.argv[1:] or ["s", "l", "r", "u", "d"]:
-    band(a)
+if __name__ == "__main__":
+    for a in sys.argv[1:] or ["s", "l", "r", "u", "d"]:
+        band(a)

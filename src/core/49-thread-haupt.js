@@ -83,7 +83,7 @@ function threadPuls(dt){sichtFeld();thrPost({typ:'puls',pause:paused||SHELL.tite
 function hoverBand(){const e=typeof hover!=='undefined'&&hover?at(hover[0],hover[1]):null;return e&&isBelt(e)?e.id:0}
 function threadItems(){const weit=C.dist>200,gr=weit?Math.min(2.8,C.dist/200):1,a=THR.it,alter=Math.min((performance.now()-THR.itT)/1000,.05),keys=THR.items;
  for(const t in IP)IP[t].beginne();
- for(let i=0;i<a.length;i+=7){if(weit&&(i/7)&1)continue;const k=keys[a[i+6]];if(!k||!ITEMS[k])continue;IP[ITEMS[k][2]].setzeDirekt(a[i]+a[i+3]*alter,a[i+1]+a[i+4]*alter,a[i+2]+a[i+5]*alter,gr,icol[k])}
+ for(let i=0;i<a.length;i+=7){if(weit&&(i/7)&1)continue;const k=keys[a[i+6]];if(!k||!ITEMS[k])continue;IP[IFORM[k]||ITEMS[k][2]].setzeDirekt(a[i]+a[i+3]*alter,a[i+1]+a[i+4]*alter,a[i+2]+a[i+5]*alter,gr,icol[k])}
  for(const t in IP)IP[t].abschliessen()}
 // Speichern: Im Thread-Betrieb kommt der Spielstand vom Thread (er hat den echten Stand aller Bänder und Maschinen)
 // Gespeichert wird sofort der letzte Stand des Threads (höchstens 10 s alt); sobald der frisch angeforderte da ist, wird er nachgeschrieben
