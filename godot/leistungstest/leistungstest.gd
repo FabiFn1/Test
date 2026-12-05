@@ -81,7 +81,7 @@ func _welt() -> void:
 	licht.directional_shadow_max_distance = 220.0
 	add_child(licht)
 	kamera = Camera3D.new()
-	kamera.set_script(load("res://skripte/kamera.gd"))
+	kamera.set_script(load("res://leistungstest/kamera.gd"))
 	add_child(kamera)
 	kamera.setze(Vector3(X0 + 200, 0, Z0 + 200), 120.0, 0.55, 0.92)
 	# Boden: Waldboden-Foto, unter der Fabrik Beton
@@ -140,7 +140,7 @@ func _fabrik() -> void:
 			_setze("mast", Vector3(bx + 24.5, 0, bz + 3.5))
 			_setze("mast", Vector3(bx + 24.5, 0, bz + 8.5))
 	for netz in _inst:
-		var mesh := Modelle.lade(netz)
+		var mesh := ModelleGD.lade(netz)
 		for schl in _inst[netz]:
 			add_child(_multi(mesh, _inst[netz][schl]))
 	_inst.clear()
@@ -160,7 +160,7 @@ func _multi(mesh: Mesh, liste: Array) -> MultiMeshInstance3D:
 
 # ---------- Laufende Teile: Bewegung im Shader, die CPU tut dafür nichts ----------
 func _teile() -> void:
-	var formen := Modelle.lade_teile()
+	var formen := ModelleGD.lade_teile()
 	var namen: Array = formen.keys()
 	var s := Shader.new()
 	s.code = """
@@ -243,8 +243,8 @@ void fragment() {
 
 # ---------- Wald rund um die Fabrik ----------
 func _wald() -> void:
-	var krone := Modelle.lade_pflanze("nadel")
-	var stamm := Modelle.lade_pflanze("stamm")
+	var krone := ModelleGD.lade_pflanze("nadel")
+	var stamm := ModelleGD.lade_pflanze("stamm")
 	var s := Shader.new()
 	s.code = """
 shader_type spatial;

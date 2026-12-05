@@ -1,7 +1,7 @@
 # Lädt die in Blender gebauten Modelle (blender/ausgabe/*.json + Atlas-Texturen) als Godot-Netze.
 # Format je Teil: p/n/u (Float32, Base64), i (Uint16 oder Uint32), m (Material: "Atlas", "Glut", "Band", Spielmaterial …),
 # drehende Teile mit spin/piv liegen relativ zu ihrem Drehpunkt vor.
-class_name Modelle
+class_name ModelleGD
 extends RefCounted
 
 static var _cache := {}
