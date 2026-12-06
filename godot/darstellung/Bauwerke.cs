@@ -151,6 +151,38 @@ public partial class Bauwerke : Node3D
 		Setze(name, tr, c);
 	}
 
+	// ---------- Stromleitungen zwischen Masten ----------
+	MeshInstance3D leitungen;
+	int leitVersion = -1;
+	static float MastHoehe(Ent n) => n.k == "grossmast" ? 5.3f : n.k == "zentrale" ? 2.6f : 3.4f;
+
+	public void Leitungen()
+	{
+		if (leitVersion == sim.Version) return;
+		leitVersion = sim.Version;
+		var im = new ImmediateMesh();
+		if (sim.links.Count > 0)
+		{
+			im.SurfaceBegin(Mesh.PrimitiveType.Lines, new StandardMaterial3D { AlbedoColor = new Color(.05f, .05f, .06f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded });
+			foreach (var (a, b) in sim.links)
+			{
+				var pa = new Vector3(a.x + a.def.S / 2f, YL(a.z) + MastHoehe(a), a.y + a.def.S / 2f);
+				var pb = new Vector3(b.x + b.def.S / 2f, YL(b.z) + MastHoehe(b), b.y + b.def.S / 2f);
+				// Leicht durchhängend, aus acht Stücken
+				float durch = pa.DistanceTo(pb) * .035f;
+				for (int i = 0; i < 8; i++)
+				{
+					float t0 = i / 8f, t1 = (i + 1) / 8f;
+					im.SurfaceAddVertex(pa.Lerp(pb, t0) - new Vector3(0, durch * 4 * t0 * (1 - t0), 0));
+					im.SurfaceAddVertex(pa.Lerp(pb, t1) - new Vector3(0, durch * 4 * t1 * (1 - t1), 0));
+				}
+			}
+			im.SurfaceEnd();
+		}
+		if (leitungen == null) { leitungen = new MeshInstance3D { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(leitungen); }
+		leitungen.Mesh = im;
+	}
+
 	/// <summary>Drehende Teile: nur in Kameranähe, jedes Bild neu</summary>
 	public void Drehen(double zeit, Vector3 mitte, float weite)
 	{

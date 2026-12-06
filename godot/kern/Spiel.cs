@@ -12,6 +12,7 @@ public partial class Spiel : Node3D
 	public Kamera Kamera;
 	public Gelaende Gelaende;
 	public Bauwerke Bauwerke;
+	public Natur Natur;
 	public Bedienung Bedienung;
 	public Oberflaeche Oberflaeche;
 	double autoT;
@@ -52,6 +53,7 @@ public partial class Spiel : Node3D
 		Welt();
 		Gelaende = new Gelaende(); AddChild(Gelaende); Gelaende.Starte(Sim); Gelaende.Aktualisieren(true);
 		Bauwerke = new Bauwerke(); AddChild(Bauwerke); Bauwerke.Starte(Sim);
+		Natur = new Natur(); AddChild(Natur); Natur.Starte(Sim);
 		var z = Sim.Zentrale;
 		Kamera = new Kamera { Hoehe = Sim.W.Lv }; AddChild(Kamera);
 		Kamera.Setze(new Vector3(z.x - 3, 0, z.y + 3), 44);
@@ -87,7 +89,10 @@ public partial class Spiel : Node3D
 		WarteSim();
 		simDt += dt;
 		Gelaende.Aktualisieren();
+		foreach (int k in Sim.KachelnNatur) Natur.Neu.Add(k); Sim.KachelnNatur.Clear();
+		Natur.Aktualisieren();
 		Bauwerke.Aktualisieren();
+		Bauwerke.Leitungen();
 		var mitte = Kamera.Ziel; float weite = Math.Max(40, Kamera.Abstand * 1.6f);
 		Bauwerke.Drehen(zeit, mitte, Math.Min(weite, 120));
 		Bauwerke.TeileZeichnen(mitte, Kamera.Abstand > 200 ? weite * 1.2f : weite, Sim.Rest);
@@ -135,6 +140,7 @@ public partial class Spiel : Node3D
 	{
 		Bedienung.WerkzeugSetzen(null); Bedienung.AuswahlSetzen(null);
 		Sim.dirtyF = true; Gelaende.Aktualisieren(true); Bauwerke.Aktualisieren(true);
+		for (int i = 0; i < 256; i++) Natur.Neu.Add(i);
 		var z = Sim.Zentrale; if (z != null) Kamera.Setze(new Vector3(z.x - 3, 0, z.y + 3), 44);
 	}
 

@@ -12,7 +12,7 @@ public partial class Oberflaeche : CanvasLayer
 	Spiel spiel;
 	Sim sim => spiel.Sim;
 	Bedienung bed;
-	Label leistung, stromText, kasse, personal, msKopf, msName, msHinweis, inspTitel, inspText;
+	Label info, leistung, stromText, kasse, personal, msKopf, msName, msHinweis, inspTitel, inspText;
 	ProgressBar stromBalken;
 	VBoxContainer lager, msListe, inspBox, meldungen;
 	HBoxContainer leiste;
@@ -103,6 +103,9 @@ public partial class Oberflaeche : CanvasLayer
 		leistung.SetAnchorsPreset(Control.LayoutPreset.BottomLeft); leistung.Position = new Vector2(12, -40);
 		leistung.AddThemeColorOverride("font_outline_color", Colors.Black); leistung.AddThemeConstantOverride("outline_size", 4);
 		wurzel.AddChild(leistung);
+		info = new Label { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+		info.AddThemeColorOverride("font_outline_color", Colors.Black); info.AddThemeConstantOverride("outline_size", 5);
+		wurzel.AddChild(info);
 	}
 
 	// ---------- Bausteine ----------
@@ -163,6 +166,7 @@ public partial class Oberflaeche : CanvasLayer
 		double jetzt = Time.GetTicksMsec() / 1000.0;
 		for (int i = toasts.Count - 1; i >= 0; i--) if (toasts[i].bis < jetzt) { toasts[i].l.GetParent().QueueFree(); toasts.RemoveAt(i); }
 		LeisteAufbauen();
+		InfoAmZeiger();
 		if (leistung.Visible) leistung.Text = $"{Engine.GetFramesPerSecond()} FPS · Hauptstrang {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0} ms · Simulation {spiel.SimMs:0.0} ms · {sim.E.Count:N0} Bauwerke · {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} Zeichenaufrufe";
 		takt += delta;
 		if (takt < .25) return;
@@ -213,6 +217,29 @@ public partial class Oberflaeche : CanvasLayer
 	}
 
 	PopupMenu alleMenue;
+
+	void InfoAmZeiger()
+	{
+		var z = bed.Zeiger;
+		string t = null;
+		if (z != null && bed.Werkzeug == null)
+		{
+			var (x, y) = bed.FeinFeld;
+			var e = sim.At(x, y);
+			if (e != null) t = e.def.Name + (e.bau > 0 ? " · Baustelle" : e.Maschine ? " · " + ST.GetValueOrDefault(e.st, e.st) : "");
+			else if (x >= 0 && y >= 0 && x < Welt.N && y < Welt.N)
+			{
+				int i = y * Welt.N + x, o = sim.W.Ore[i];
+				if (o != 0 && sim.W.Amt[i] > 0)
+				{
+					int p = sim.W.Pid[i];
+					t = o == 7 ? "Ölquelle" : $"{Daten.ItemName[Daten.Item[Welt.ORES[o]]]} · Dieses Feld: {Zahl(sim.W.Amt[i])}\nVorkommen gesamt: {Zahl(sim.W.PT.GetValueOrDefault(p))} · Größe: {sim.W.PC.GetValueOrDefault(p)} Felder";
+				}
+			}
+		}
+		info.Visible = t != null;
+		if (t != null) { info.Text = t; info.Position = GetViewport().GetMousePosition() + new Vector2(18, 14); }
+	}
 
 	void LeisteAufbauen()
 	{

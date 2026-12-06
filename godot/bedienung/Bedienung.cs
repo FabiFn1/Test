@@ -17,6 +17,8 @@ public partial class Bedienung : Node3D
 	public Ent Auswahl;
 	public (int x, int y)? Zeiger;    // Feld unter dem Mauszeiger
 	Vector2 zeigerFein;
+	/// <summary>Feld genau unter dem Mauszeiger (ohne Versatz für große Bauwerke)</summary>
+	public (int x, int y) FeinFeld => ((int)Math.Floor(zeigerFein.X), (int)Math.Floor(zeigerFein.Y));
 	(int x, int y)? ziehStart;
 	bool zieht, abrissZieht;
 	Vector2 rechtsStart;

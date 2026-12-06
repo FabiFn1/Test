@@ -102,7 +102,7 @@ public sealed partial class Sim
 			if (!frei) continue;
 			int cost = (ht - c) * 2;
 			if (G.stock[stein] < cost) { lack = true; break; }
-			G.stock[stein] -= cost; W.F[y * N + x] = (byte)ht; n++;
+			G.stock[stein] -= cost; W.F[y * N + x] = (byte)ht; n++; KachelMerken(x, y, x, y);
 		}
 		if (lack) Toast("Nicht genug Stein für das ganze Fundament.");
 		if (n > 0) { dirtyF = dirtyB = dirtyP = true; Relist(); }
@@ -111,7 +111,7 @@ public sealed partial class Sim
 	public bool RemoveFund(int x, int y)
 	{
 		int i = y * N + x;
-		if (W.F[i] > W.Ter[i] && At(x, y) == null) { G.stock[Daten.Item["stein"]] += (W.F[i] - W.Ter[i]) * 2; W.F[i] = 0; dirtyF = dirtyB = true; Relist(); return true; }
+		if (W.F[i] > W.Ter[i] && At(x, y) == null) { G.stock[Daten.Item["stein"]] += (W.F[i] - W.Ter[i]) * 2; W.F[i] = 0; KachelMerken(x, y, x, y); dirtyF = dirtyB = true; Relist(); return true; }
 		return false;
 	}
 

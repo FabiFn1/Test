@@ -89,11 +89,13 @@ public sealed partial class Sim
 	public int Version; // steigt bei jeder Änderung der Bauwerksliste (für Darstellung und Wegsuche)
 	/// <summary>Darstellungs-Kacheln (64 × 64 Felder), in denen sich etwas geändert hat</summary>
 	public readonly HashSet<int> Kacheln = new();
+	/// <summary>Dieselben Kacheln für die Natur (Bäume verschwinden unter neuen Bauwerken)</summary>
+	public readonly HashSet<int> KachelnNatur = new();
 	public void KachelMerken(int x0, int y0, int x1, int y1)
 	{
 		const int K = 64, NK = N / K;
 		for (int y = Math.Max(0, y0) / K; y <= Math.Min(N - 1, y1) / K; y++)
-			for (int x = Math.Max(0, x0) / K; x <= Math.Min(N - 1, x1) / K; x++) Kacheln.Add(y * NK + x);
+			for (int x = Math.Max(0, x0) / K; x <= Math.Min(N - 1, x1) / K; x++) { Kacheln.Add(y * NK + x); KachelnNatur.Add(y * NK + x); }
 	}
 
 	readonly int nItems;
