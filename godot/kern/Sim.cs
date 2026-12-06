@@ -397,7 +397,7 @@ public sealed partial class Sim
 		G.ms++; Array.Clear(G.del);
 		double pr = 150 + 50 * G.ms; G.cr += pr;
 		Toast("Meilenstein geschafft: " + m.Name + " · Prämie " + pr + " Cr" + (m.Neu.Length > 0 ? " · Neu: " + string.Join(", ", m.Neu.Select(u => Daten.K[u].Name)) : ""));
-		Meldungen.Add(("meilenstein", m.Name));
+		Meldungen.Add(("meilenstein", m.Name)); Sfx("kasse");
 		if (G.ms >= Daten.MS.Length && !G.won2) { G.won2 = true; Meldungen.Add(("ende", "")); }
 	}
 

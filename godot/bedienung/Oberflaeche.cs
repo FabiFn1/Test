@@ -173,7 +173,7 @@ public partial class Oberflaeche : CanvasLayer
 	public override void _Process(double delta)
 	{
 		if (sim == null) return;
-		foreach (var (art, text) in sim.Meldungen) { if (art == "toast") Toast(text); if (art == "meilenstein") leisteSig = ""; }
+		foreach (var (art, text) in sim.Meldungen) { if (art == "toast") Toast(text); else if (art == "sfx") spiel.Klang.Spiele(text); else if (art == "meilenstein") { leisteSig = ""; spiel.Klang.Spiele("meilenstein"); } }
 		sim.Meldungen.Clear();
 		double jetzt = Time.GetTicksMsec() / 1000.0;
 		for (int i = toasts.Count - 1; i >= 0; i--) if (toasts[i].bis < jetzt) { toasts[i].l.GetParent().QueueFree(); toasts.RemoveAt(i); }
@@ -437,10 +437,19 @@ public partial class Oberflaeche : CanvasLayer
 		var sch = new HBoxContainer(); v.AddChild(sch);
 		sch.AddChild(new Label { Text = "Schatten", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
 		foreach (var s in new[] { "hoch", "niedrig", "aus" }) sch.AddChild(Knopf(s, () => { spiel.SchattenStufe = s; spiel.EinstellungenSpeichern(); }));
+		var tn = new CheckButton { Text = "Tag und Nacht", ButtonPressed = spiel.TagNacht, FocusMode = Control.FocusModeEnum.None };
+		tn.Toggled += b => { spiel.TagNacht = b; spiel.EinstellungenSpeichern(); };
+		v.AddChild(tn);
 		var vs = new HBoxContainer(); v.AddChild(vs);
 		vs.AddChild(new Label { Text = "V-Sync", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
 		vs.AddChild(Knopf("an", () => DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Enabled)));
 		vs.AddChild(Knopf("aus", () => DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled)));
+		v.AddChild(Etikett("Klang", MATT));
+		var kl = spiel.Klang;
+		v.AddChild(Regler("Gesamt", 0, 1, .05, kl.Gesamt, x => { kl.Gesamt = (float)x; kl.Lautstaerken(); spiel.EinstellungenSpeichern(); }, x => Math.Round(x * 100) + " %"));
+		v.AddChild(Regler("Effekte", 0, 1, .05, kl.Effekte, x => { kl.Effekte = (float)x; kl.Lautstaerken(); spiel.EinstellungenSpeichern(); }, x => Math.Round(x * 100) + " %"));
+		v.AddChild(Regler("Musik", 0, 1, .05, kl.Musik, x => { kl.Musik = (float)x; kl.Lautstaerken(); spiel.EinstellungenSpeichern(); }, x => Math.Round(x * 100) + " %"));
+		v.AddChild(Regler("Werkshalle", 0, 1, .05, kl.Werkshalle, x => { kl.Werkshalle = (float)x; kl.Lautstaerken(); spiel.EinstellungenSpeichern(); }, x => Math.Round(x * 100) + " %"));
 		v.AddChild(Etikett("Ich-Perspektive", MATT));
 		v.AddChild(Regler("Maus-Empfindlichkeit", .2, 3, .05, spiel.Ich.Empfindlichkeit, x => { spiel.Ich.Empfindlichkeit = (float)x; spiel.EinstellungenSpeichern(); }, x => Math.Round(x * 100) + " %"));
 		v.AddChild(Regler("Sichtfeld", 55, 100, 1, spiel.Ich.Sichtfeld, x => { spiel.Ich.Sichtfeld = (float)x; spiel.EinstellungenSpeichern(); }, x => Math.Round(x) + "°"));

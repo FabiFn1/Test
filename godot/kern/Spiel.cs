@@ -16,10 +16,13 @@ public partial class Spiel : Node3D
 	public Bedienung Bedienung;
 	public Ich Ich;
 	public Gras Gras;
+	public Klang Klang;
 	public Oberflaeche Oberflaeche;
 	double autoT;
 	const string PFAD = "user://spielstand.json";
-	DirectionalLight3D sonne;
+	DirectionalLight3D sonne, mond;
+	ProceduralSkyMaterial himmel;
+	public bool TagNacht = true;
 	WorldEnvironment umgebung;
 	double zeit;
 	public string SchattenStufe = "hoch"; // hoch, niedrig, aus
@@ -68,8 +71,9 @@ public partial class Spiel : Node3D
 		Kamera = new Kamera { Hoehe = Sim.W.Lv }; AddChild(Kamera);
 		Kamera.Setze(new Vector3(z.x - 3, 0, z.y + 3), 44);
 		Ich = new Ich(); AddChild(Ich); Ich.Starte(this);
-		EinstellungenLaden();
 		Gras = new Gras(); AddChild(Gras); Gras.Starte(Sim);
+		Klang = new Klang(); AddChild(Klang); Klang.Starte(this);
+		EinstellungenLaden();
 		Bedienung = new Bedienung(); AddChild(Bedienung); Bedienung.Starte(this);
 		Oberflaeche = new Oberflaeche(); AddChild(Oberflaeche); Oberflaeche.Starte(this, Bedienung);
 		// Die Ich-Perspektive ist die Hauptansicht; Draufsicht über P (Messmodus und Bildprüfung starten in der Draufsicht)
@@ -83,7 +87,7 @@ public partial class Spiel : Node3D
 		var env = new Godot.Environment
 		{
 			BackgroundMode = Godot.Environment.BGMode.Sky,
-			Sky = new Sky { SkyMaterial = new ProceduralSkyMaterial { SkyTopColor = new Color(.25f, .45f, .75f), SkyHorizonColor = new Color(.68f, .76f, .85f), GroundHorizonColor = new Color(.6f, .65f, .68f) } },
+			Sky = new Sky { SkyMaterial = himmel = new ProceduralSkyMaterial { SkyTopColor = new Color(.25f, .45f, .75f), SkyHorizonColor = new Color(.68f, .76f, .85f), GroundHorizonColor = new Color(.6f, .65f, .68f) } },
 			AmbientLightSource = Godot.Environment.AmbientSource.Sky, AmbientLightEnergy = .7f,
 			ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
 			TonemapMode = Godot.Environment.ToneMapper.Filmic,
@@ -94,6 +98,30 @@ public partial class Spiel : Node3D
 		AddChild(umgebung);
 		sonne = new DirectionalLight3D { Rotation = new Vector3(Mathf.DegToRad(-48), Mathf.DegToRad(-35), 0), LightEnergy = 1.4f, ShadowEnabled = true };
 		AddChild(sonne);
+		mond = new DirectionalLight3D { LightColor = new Color(.55f, .65f, 1f), LightEnergy = 0, ShadowEnabled = false };
+		AddChild(mond);
+	}
+
+	/// <summary>Tagesverlauf: 24 Minuten Spielzeit je Tag. Nachts Mondlicht und gedämpfter Himmel, hell genug zum Weiterbauen.</summary>
+	void Tageszeit()
+	{
+		double tag = TagNacht ? (Sim.G.t / 1440.0 + .3) % 1 : .3;
+		float w = (float)(tag * Mathf.Tau);
+		float hoehe = MathF.Sin(w);                    // > 0: Sonne über dem Horizont
+		float tagH = Math.Clamp(hoehe * 3 + .5f, 0, 1); // 0 nachts, 1 tags, weicher Übergang
+		float rot = Math.Clamp(1 - Math.Abs(hoehe) * 4, 0, 1) * (hoehe > -.15f ? 1 : 0);
+		sonne.Rotation = new Vector3(-MathF.Max(.12f, MathF.Abs(hoehe)) * 1.1f - .15f, w * .5f - .6f, 0);
+		sonne.LightEnergy = 1.4f * tagH;
+		sonne.LightColor = new Color(1, 1, 1).Lerp(new Color(1f, .62f, .38f), rot);
+		sonne.Visible = tagH > .01f;
+		mond.LightEnergy = .35f * (1 - tagH);
+		mond.Rotation = new Vector3(-.9f, w * .5f + 2.5f, 0);
+		var env = umgebung.Environment;
+		env.AmbientLightEnergy = .25f + .45f * tagH;
+		var nachtOben = new Color(.02f, .04f, .09f); var nachtHor = new Color(.06f, .08f, .14f);
+		himmel.SkyTopColor = nachtOben.Lerp(new Color(.25f, .45f, .75f), tagH);
+		himmel.SkyHorizonColor = nachtHor.Lerp(new Color(.68f, .76f, .85f), tagH).Lerp(new Color(.95f, .55f, .35f), rot * .7f);
+		env.FogLightColor = new Color(.08f, .1f, .16f).Lerp(new Color(.7f, .76f, .84f), tagH);
 	}
 
 	public override void _Process(double delta)
@@ -108,6 +136,7 @@ public partial class Spiel : Node3D
 		Natur.Aktualisieren();
 		Bauwerke.Aktualisieren();
 		Bauwerke.Leitungen();
+		Tageszeit();
 		bool ich = Ich.An;
 		var mitte = ich ? new Vector3(Ich.X, 0, Ich.Z) : Kamera.Ziel;
 		float weite = ich ? 90 : Math.Max(40, Kamera.Abstand * 1.6f);
@@ -136,7 +165,8 @@ public partial class Spiel : Node3D
 
 	public void EinstellungenSpeichern()
 	{
-		var d = new Godot.Collections.Dictionary { ["maus"] = Ich.Empfindlichkeit, ["fov"] = Ich.Sichtfeld, ["umkehren"] = Ich.Umgekehrt, ["schatten"] = SchattenStufe };
+		var d = new Godot.Collections.Dictionary { ["maus"] = Ich.Empfindlichkeit, ["fov"] = Ich.Sichtfeld, ["umkehren"] = Ich.Umgekehrt, ["schatten"] = SchattenStufe,
+			["tagnacht"] = TagNacht, ["gesamt"] = Klang.Gesamt, ["effekte"] = Klang.Effekte, ["musik"] = Klang.Musik, ["werkshalle"] = Klang.Werkshalle };
 		using var f = FileAccess.Open(EINST, FileAccess.ModeFlags.Write); f?.StoreString(Json.Stringify(d));
 	}
 
@@ -148,6 +178,8 @@ public partial class Spiel : Node3D
 		if (d.ContainsKey("fov")) Ich.Sichtfeld = (float)d["fov"];
 		if (d.ContainsKey("umkehren")) Ich.Umgekehrt = (bool)d["umkehren"];
 		if (d.ContainsKey("schatten")) SchattenStufe = (string)d["schatten"];
+		if (d.ContainsKey("tagnacht")) TagNacht = (bool)d["tagnacht"];
+		if (d.ContainsKey("gesamt")) { Klang.Gesamt = (float)d["gesamt"]; Klang.Effekte = (float)d["effekte"]; Klang.Musik = (float)d["musik"]; Klang.Werkshalle = (float)d["werkshalle"]; Klang.Lautstaerken(); }
 	}
 
 	bool LadeDatei()
@@ -197,6 +229,8 @@ public partial class Spiel : Node3D
 		if (args.Contains("--fern")) Kamera.Setze(Kamera.Ziel, 300);
 		if (args.Contains("--nah")) Kamera.Setze(Kamera.Ziel, 18);
 		if (Ich.An) { Ich.Gieren = args.Contains("--zurueck") ? Mathf.Pi : 0; Ich.Neigen = -.08f; }
+		if (args.Contains("--nacht")) Sim.G.t = 1440 * .45;
+		if (args.Contains("--abend")) Sim.G.t = 1440 * .18;
 		for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 		GetViewport().GetTexture().GetImage().SavePng("user://bild" + (args.Contains("--fern") ? "_fern" : args.Contains("--nah") ? "_nah" : "") + ".png");
 		GetTree().Quit();

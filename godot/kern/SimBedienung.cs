@@ -55,7 +55,7 @@ public sealed partial class Sim
 
 	public bool Place(string k, int x, int y, int r, bool quiet = false)
 	{
-		if (!CanPlace(k, x, y)) { if (!quiet) Toast(PlatzGrund(k, x, y)); return false; }
+		if (!CanPlace(k, x, y)) { if (!quiet) { Toast(PlatzGrund(k, x, y)); Sfx("fehler"); } return false; }
 		var ex = At(x, y);
 		if (ex != null && IsBelt(ex))
 		{
@@ -71,6 +71,7 @@ public sealed partial class Sim
 		if (!G.frei && Daten.K[k].S >= 2) { e.bau = e.bau0 = Daten.K[k].S * Daten.K[k].S * .9; e.st = "wait"; }
 		if (RezeptvorwahlFuer == k) e.rez = Rezeptvorwahl;
 		Relist();
+		if (!quiet || Daten.K[k].S == 1) Sfx(Daten.K[k].S >= 2 ? "klick" : "klick");
 		return true;
 	}
 
@@ -78,6 +79,7 @@ public sealed partial class Sim
 	{
 		if (e.k == "zentrale") { Toast("Die Zentrale bleibt stehen."); return; }
 		Pay(e.k, 1); Del(e); Relist();
+		Sfx("abriss");
 	}
 
 	public int FundUp;
