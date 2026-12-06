@@ -51,6 +51,13 @@ public sealed partial class Sim
 			if (e.zug != null) o["zug"] = new JsonObject { ["t"] = e.zug.t, ["s"] = e.zug.s, ["l"] = Liste(e.zug.l) };
 			es.Add(o);
 		}
+		g["kx"] = new JsonArray(Komplexe.Select(x => (JsonNode)new JsonObject { ["id"] = x.id, ["name"] = x.name, ["x0"] = x.x0, ["y0"] = x.y0, ["x1"] = x.x1, ["y1"] = x.y1 }).ToArray());
+		g["kxN"] = KomplexNr;
+		JsonObject Auf(Auftrag a) => new() { ["id"] = a.id, ["kunde"] = a.kunde, ["k"] = Daten.ItemId[a.k], ["n"] = a.n, ["got"] = a.got, ["lohn"] = a.lohn, ["dauer"] = a.dauer, ["bis"] = a.bis };
+		g["auf"] = new JsonArray(Auftraege.Select(a => (JsonNode)Auf(a)).ToArray());
+		g["ang"] = new JsonArray(Angebote.Select(a => (JsonNode)Auf(a)).ToArray());
+		JsonObject Bed(Bedingung c) => c == null ? null : new() { ["s"] = c.s, ["i"] = c.i >= 0 ? Daten.ItemId[c.i] : null, ["op"] = c.op, ["v"] = c.v, ["x"] = c.x };
+		g["sps"] = new JsonArray(Sps.Select(r => (JsonNode)new JsonObject { ["a"] = Bed(r.a), ["b"] = Bed(r.b), ["x"] = r.x, ["t"] = r.t, ["an"] = r.an }).ToArray());
 		return new JsonObject { ["v"] = SpeicherVersion, ["G"] = g, ["ore"] = ore, ["fund"] = fund, ["es"] = es }.ToJsonString();
 	}
 
@@ -67,6 +74,14 @@ public sealed partial class Sim
 			carve = g["carve"] is JsonArray ca ? ca.Select(x => x.GetValue<int>()).ToList() : new(),
 		};
 		Mengen(g["stock"], G.stock); Mengen(g["total"], G.total); Mengen(g["del"], G.del); Mengen(g["entn"], G.entn);
+		Komplexe = g["kx"] is JsonArray kx ? kx.Select(x => new Komplex { id = x["id"].GetValue<int>(), name = x["name"]?.GetValue<string>() ?? "Komplex", x0 = x["x0"].GetValue<int>(), y0 = x["y0"].GetValue<int>(), x1 = x["x1"].GetValue<int>(), y1 = x["y1"].GetValue<int>() }).ToList() : new();
+		KomplexNr = (int)D("kxN", Komplexe.Count);
+		Auftrag Auf(JsonNode a) => new() { id = a["id"].GetValue<int>(), kunde = a["kunde"].GetValue<string>(), k = Daten.Item.GetValueOrDefault(a["k"].GetValue<string>(), 0), n = a["n"].GetValue<double>(), got = a["got"]?.GetValue<double>() ?? 0, lohn = a["lohn"].GetValue<double>(), dauer = a["dauer"].GetValue<double>(), bis = a["bis"]?.GetValue<double>() ?? 0 };
+		Auftraege = g["auf"] is JsonArray au ? au.Select(Auf).ToList() : new();
+		Angebote = g["ang"] is JsonArray an ? an.Select(Auf).ToList() : new();
+		aufId = Auftraege.Concat(Angebote).Select(a => a.id).DefaultIfEmpty(0).Max() + 1;
+		Bedingung Bed(JsonNode c) => c == null ? null : new() { s = c["s"]?.GetValue<string>() ?? "lager", op = c["op"]?.GetValue<string>() ?? "<", v = c["v"] is JsonValue vv ? (vv.TryGetValue<double>(out double dv) ? dv : double.TryParse(vv.ToString(), out dv) ? dv : 0) : 0, x = c["x"] is JsonValue xv && xv.TryGetValue<int>(out int xi) ? xi : 0, i = c["i"] is JsonValue iv && Daten.Item.TryGetValue(iv.GetValue<string>(), out int ii) ? ii : -1 };
+		Sps = g["sps"] is JsonArray sp ? sp.Select(r => new Regel { a = Bed(r["a"]) ?? new(), b = Bed(r["b"]), x = r["x"] is JsonValue rx && rx.TryGetValue<int>(out int rxi) ? rxi : 0, t = r["t"]?.GetValue<string>() ?? "aus", an = r["an"]?.GetValue<bool>() ?? true }).ToList() : new();
 		WeltNeu();
 		W.GenTer(G.seed, G.carve);
 		Array.Clear(W.F);

@@ -38,8 +38,8 @@ varying vec3 wn;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = NORMAL; }
 void fragment() {
 	vec3 b = mix(texture(boden, wp.xz / 3.0).rgb, texture(boden, wp.xz / 11.0 + 0.37).rgb, 0.4);
-	float hell = dot(b, vec3(0.299, 0.587, 0.114)) / 0.2;
-	vec3 farbe = COLOR.rgb * mix(1.0, hell, 0.55);
+	float hell = dot(b, vec3(0.299, 0.587, 0.114)) / 0.3;
+	vec3 farbe = COLOR.rgb * mix(1.0, hell, 0.6) * 0.8;
 	// Steilkanten: Fels von der Seite
 	float kante = 1.0 - smoothstep(0.3, 0.7, wn.y);
 	vec3 f = texture(fels, vec2(wp.x + wp.z, wp.y) / 2.5).rgb * 0.75;

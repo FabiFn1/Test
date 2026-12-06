@@ -19,6 +19,7 @@ public partial class Kamera : Camera3D
 
 	public override void _UnhandledInput(InputEvent ev)
 	{
+		if (!Current) return;
 		if (ev is InputEventMouseButton mb)
 		{
 			if (mb.ButtonIndex == MouseButton.WheelUp && mb.Pressed) AbstandSoll = Math.Clamp(AbstandSoll / 1.15f, 8, 560);
@@ -46,7 +47,7 @@ public partial class Kamera : Camera3D
 	public override void _Process(double delta)
 	{
 		float dt = (float)delta, f = 0, s = 0;
-		if (!Gesperrt)
+		if (!Gesperrt && Current)
 		{
 			if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) f += 1;
 			if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) f -= 1;

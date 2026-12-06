@@ -14,6 +14,8 @@ public partial class Spiel : Node3D
 	public Bauwerke Bauwerke;
 	public Natur Natur;
 	public Bedienung Bedienung;
+	public Ich Ich;
+	public Gras Gras;
 	public Oberflaeche Oberflaeche;
 	double autoT;
 	const string PFAD = "user://spielstand.json";
@@ -36,7 +38,15 @@ public partial class Spiel : Node3D
 		simTask = Task.Run(() => { var t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Sim.Takt(dt); SimMs = SimMs * .9 + System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds * .1; });
 	}
 
-	public override void _Input(InputEvent ev) => WarteSim();
+	public override void _Input(InputEvent ev)
+	{
+		WarteSim();
+		if (ev is InputEventKey k && k.Pressed && !k.Echo && k.Keycode == Key.P && !Kamera.Gesperrt)
+		{
+			if (Ich.An) Ich.Ausschalten(); else Ich.Einschalten();
+			GetViewport().SetInputAsHandled();
+		}
+	}
 
 	public override void _Ready()
 	{
@@ -57,8 +67,13 @@ public partial class Spiel : Node3D
 		var z = Sim.Zentrale;
 		Kamera = new Kamera { Hoehe = Sim.W.Lv }; AddChild(Kamera);
 		Kamera.Setze(new Vector3(z.x - 3, 0, z.y + 3), 44);
+		Ich = new Ich(); AddChild(Ich); Ich.Starte(this);
+		EinstellungenLaden();
+		Gras = new Gras(); AddChild(Gras); Gras.Starte(Sim);
 		Bedienung = new Bedienung(); AddChild(Bedienung); Bedienung.Starte(this);
 		Oberflaeche = new Oberflaeche(); AddChild(Oberflaeche); Oberflaeche.Starte(this, Bedienung);
+		// Die Ich-Perspektive ist die Hauptansicht; Draufsicht über P (Messmodus und Bildprüfung starten in der Draufsicht)
+		if (!args.Contains("--messen") && !args.Contains("--oben")) Ich.Einschalten(new Vector3(z.x + 3, 0, z.y + 8.5f));
 		if (args.Contains("--bild")) BildFuerPruefung(args);
 		if (args.Contains("--messen")) { DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); var m = new Messung(); AddChild(m); m.Starte(this); }
 	}
@@ -69,7 +84,7 @@ public partial class Spiel : Node3D
 		{
 			BackgroundMode = Godot.Environment.BGMode.Sky,
 			Sky = new Sky { SkyMaterial = new ProceduralSkyMaterial { SkyTopColor = new Color(.25f, .45f, .75f), SkyHorizonColor = new Color(.68f, .76f, .85f), GroundHorizonColor = new Color(.6f, .65f, .68f) } },
-			AmbientLightSource = Godot.Environment.AmbientSource.Sky, AmbientLightEnergy = .9f,
+			AmbientLightSource = Godot.Environment.AmbientSource.Sky, AmbientLightEnergy = .7f,
 			ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
 			TonemapMode = Godot.Environment.ToneMapper.Filmic,
 			SsaoEnabled = true, SsaoRadius = 1.2f,
@@ -93,15 +108,46 @@ public partial class Spiel : Node3D
 		Natur.Aktualisieren();
 		Bauwerke.Aktualisieren();
 		Bauwerke.Leitungen();
-		var mitte = Kamera.Ziel; float weite = Math.Max(40, Kamera.Abstand * 1.6f);
-		Bauwerke.Drehen(zeit, mitte, Math.Min(weite, 120));
-		Bauwerke.TeileZeichnen(mitte, Kamera.Abstand > 200 ? weite * 1.2f : weite, Sim.Rest);
-		Bauwerke.ArbeiterZeichnen(1.3f);
+		bool ich = Ich.An;
+		var mitte = ich ? new Vector3(Ich.X, 0, Ich.Z) : Kamera.Ziel;
+		float weite = ich ? 90 : Math.Max(40, Kamera.Abstand * 1.6f);
+		Bauwerke.Drehen(zeit, mitte, Math.Min(weite, ich ? 50 : 120));
+		Bauwerke.TeileZeichnen(mitte, !ich && Kamera.Abstand > 200 ? weite * 1.2f : weite, Sim.Rest);
+		// Arbeiter: in der Ich-Perspektive in Menschengröße (ein Feld ≈ 2 m)
+		Bauwerke.ArbeiterZeichnen(ich ? 2f : 1.3f);
+		Gras.Sichtbar(ich || Kamera.Abstand < 60, mitte);
 		autoT += delta; if (autoT > 60) { autoT = 0; Speichern(); }
 		// Schatten passen sich dem Zoom an: nah fein, fern nur bis zu einer begrenzten Weite (spart in der Fernansicht viel)
 		sonne.ShadowEnabled = SchattenStufe != "aus";
-		sonne.DirectionalShadowMaxDistance = Math.Clamp(Kamera.Abstand * (SchattenStufe == "hoch" ? 2.2f : 1.4f), 40, SchattenStufe == "hoch" ? 320 : 180);
-		sonne.DirectionalShadowMode = Kamera.Abstand > 220 || SchattenStufe == "niedrig" ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
+		if (ich)
+		{
+			// Augenhöhe: Schatten fein in der Nähe, nicht bis zum Horizont
+			sonne.DirectionalShadowMaxDistance = SchattenStufe == "hoch" ? 110 : 60;
+			sonne.DirectionalShadowMode = SchattenStufe == "hoch" ? DirectionalLight3D.ShadowMode.Parallel4Splits : DirectionalLight3D.ShadowMode.Parallel2Splits;
+		}
+		else
+		{
+			sonne.DirectionalShadowMaxDistance = Math.Clamp(Kamera.Abstand * (SchattenStufe == "hoch" ? 2.2f : 1.4f), 40, SchattenStufe == "hoch" ? 320 : 180);
+			sonne.DirectionalShadowMode = Kamera.Abstand > 220 || SchattenStufe == "niedrig" ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
+		}
+	}
+
+	const string EINST = "user://einstellungen.json";
+
+	public void EinstellungenSpeichern()
+	{
+		var d = new Godot.Collections.Dictionary { ["maus"] = Ich.Empfindlichkeit, ["fov"] = Ich.Sichtfeld, ["umkehren"] = Ich.Umgekehrt, ["schatten"] = SchattenStufe };
+		using var f = FileAccess.Open(EINST, FileAccess.ModeFlags.Write); f?.StoreString(Json.Stringify(d));
+	}
+
+	void EinstellungenLaden()
+	{
+		if (!FileAccess.FileExists(EINST)) return;
+		var d = Json.ParseString(FileAccess.GetFileAsString(EINST)).AsGodotDictionary();
+		if (d.ContainsKey("maus")) Ich.Empfindlichkeit = (float)d["maus"];
+		if (d.ContainsKey("fov")) Ich.Sichtfeld = (float)d["fov"];
+		if (d.ContainsKey("umkehren")) Ich.Umgekehrt = (bool)d["umkehren"];
+		if (d.ContainsKey("schatten")) SchattenStufe = (string)d["schatten"];
 	}
 
 	bool LadeDatei()
@@ -142,6 +188,7 @@ public partial class Spiel : Node3D
 		Sim.dirtyF = true; Gelaende.Aktualisieren(true); Bauwerke.Aktualisieren(true);
 		for (int i = 0; i < 256; i++) Natur.Neu.Add(i);
 		var z = Sim.Zentrale; if (z != null) Kamera.Setze(new Vector3(z.x - 3, 0, z.y + 3), 44);
+		if (Ich.An && z != null) Ich.Einschalten(new Vector3(z.x + 3, 0, z.y + 8.5f));
 	}
 
 	// Für automatische Prüfungen: ein Bild rendern und speichern
@@ -149,6 +196,7 @@ public partial class Spiel : Node3D
 	{
 		if (args.Contains("--fern")) Kamera.Setze(Kamera.Ziel, 300);
 		if (args.Contains("--nah")) Kamera.Setze(Kamera.Ziel, 18);
+		if (Ich.An) { Ich.Gieren = args.Contains("--zurueck") ? Mathf.Pi : 0; Ich.Neigen = -.08f; }
 		for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 		GetViewport().GetTexture().GetImage().SavePng("user://bild" + (args.Contains("--fern") ? "_fern" : args.Contains("--nah") ? "_nah" : "") + ".png");
 		GetTree().Quit();

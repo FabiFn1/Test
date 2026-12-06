@@ -110,9 +110,6 @@ public sealed partial class Sim
 		aT += dt; if (aT >= 5) { aT = 0; AuftragTakt(); }
 	}
 
-	// SPS-Logik und Kundenaufträge folgen mit der Leitwarte
-	void SpsRun() { }
-	void AuftragTakt() { }
 
 	public bool TierUp(Ent e)
 	{

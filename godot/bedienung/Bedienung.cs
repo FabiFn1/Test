@@ -46,11 +46,39 @@ public partial class Bedienung : Node3D
 		Geaendert?.Invoke();
 	}
 
-	public void AuswahlSetzen(Ent e) { Auswahl = e; Geaendert?.Invoke(); }
+	public void AuswahlSetzen(Ent e)
+	{
+		Auswahl = e; Geaendert?.Invoke();
+		if (e != null && IchAktiv && spiel.Ich.Gefangen) Input.MouseMode = Input.MouseModeEnum.Visible;
+	}
 
 	// ---------- Zeigen: Strahl von der Kamera bis zum Gelände (wie pick() im Original) ----------
+	bool IchAktiv => spiel.Ich != null && spiel.Ich.An;
+
+	static float Hoehe(Ent e) => e.k == "mast" ? 3.6f : e.k == "grossmast" ? 5.9f : e.def.S >= 3 ? 2.6f : e.def.S == 2 ? 1.4f : .7f;
+
 	Vector2? Treffer(Vector2 bildschirm)
 	{
+		if (IchAktiv)
+		{
+			// Fadenkreuz in der Bildmitte; der Strahl trifft auch Gebäudewände, nicht nur den Boden dahinter
+			var c = spiel.Ich.Cam;
+			var mitte = spiel.Ich.Gefangen ? GetViewport().GetVisibleRect().Size / 2 : bildschirm;
+			Vector3 ur = c.ProjectRayOrigin(mitte), dr = c.ProjectRayNormal(mitte);
+			float t = .05f;
+			for (int i = 0; i < 900; i++)
+			{
+				float x = ur.X + dr.X * t, y = ur.Y + dr.Y * t, z = ur.Z + dr.Z * t;
+				int tx = (int)Math.Floor(x), tz = (int)Math.Floor(z);
+				float g = YL(sim.W.Lv(tx, tz));
+				if (y <= g) return new Vector2(x, z);
+				var e = sim.At(tx, tz);
+				if (e != null && !Sim.IsBelt(e) && y <= g + Hoehe(e)) return new Vector2(x, z);
+				if (y < -2 || t > 60) return null;
+				t += .04f + t * .012f;
+			}
+			return null;
+		}
 		var cam = spiel.Kamera;
 		Vector3 o = cam.ProjectRayOrigin(bildschirm), d = cam.ProjectRayNormal(bildschirm);
 		if (d.Y >= -1e-3f) return null;
@@ -72,6 +100,11 @@ public partial class Bedienung : Node3D
 	public override void _UnhandledInput(InputEvent ev)
 	{
 		if (sim == null) return;
+		if (IchAktiv && ev is InputEventMouseButton rad && rad.Pressed && (rad.ButtonIndex == MouseButton.WheelUp || rad.ButtonIndex == MouseButton.WheelDown))
+		{
+			Rot = (Rot + (rad.ButtonIndex == MouseButton.WheelDown ? 1 : 3)) % 4; GetViewport().SetInputAsHandled(); return;
+		}
+		if (IchAktiv && ev is InputEventMouseButton mb0 && mb0.ButtonIndex == MouseButton.Middle) return;
 		if (ev is InputEventMouseMotion mm)
 		{
 			var w = Treffer(mm.Position);
@@ -96,7 +129,7 @@ public partial class Bedienung : Node3D
 			{
 				if (Werkzeug == "x" || Werkzeug == "fx") { abrissZieht = true; Zeiger = f; Abriss(); }
 				else if (Werkzeug == "fundament" || IstLinie) { ziehStart = f; zieht = true; }
-				else if (Werkzeug != null) { sim.Place(Werkzeug, f.x, f.y, Rot); }
+				else if (Werkzeug != null) { if (AufMir(Werkzeug, f.x, f.y)) sim.Toast("Hier stehst du gerade."); else sim.Place(Werkzeug, f.x, f.y, Rot); }
 				else AuswahlSetzen(sim.At((int)Math.Floor(w.Value.X), (int)Math.Floor(w.Value.Y)));
 			}
 			else
@@ -126,6 +159,13 @@ public partial class Bedienung : Node3D
 					break;
 			}
 		}
+	}
+
+	bool AufMir(string k, int x, int y)
+	{
+		if (!IchAktiv || Daten.K[k].Band || k is "strasse" or "gleis") return false;
+		var i = spiel.Ich; int s = Daten.K[k].S;
+		return i.X + Ich.R > x && i.X - Ich.R < x + s && i.Z + Ich.R > y && i.Z - Ich.R < y + s;
 	}
 
 	void Abriss()
@@ -180,6 +220,11 @@ public partial class Bedienung : Node3D
 	public override void _Process(double delta)
 	{
 		if (sim == null) return;
+		if (IchAktiv && spiel.Ich.Gefangen)
+		{
+			var w = Treffer(Vector2.Zero);
+			if (w != null) { zeigerFein = w.Value; Zeiger = FeldFuer(w.Value, Groesse); if (abrissZieht) Abriss(); } else Zeiger = null;
+		}
 		var mm = vorschau.Multimesh;
 		flaeche.Visible = false;
 		if (Werkzeug == null || Zeiger == null || Werkzeug == "x" || Werkzeug == "fx") { mm.VisibleInstanceCount = 0; return; }

@@ -12,7 +12,8 @@ public partial class Oberflaeche : CanvasLayer
 	Spiel spiel;
 	Sim sim => spiel.Sim;
 	Bedienung bed;
-	Label info, leistung, stromText, kasse, personal, msKopf, msName, msHinweis, inspTitel, inspText;
+	ColorRect kreuz;
+	Label ichHilfe, info, leistung, stromText, kasse, personal, msKopf, msName, msHinweis, inspTitel, inspText;
 	ProgressBar stromBalken;
 	VBoxContainer lager, msListe, inspBox, meldungen;
 	HBoxContainer leiste;
@@ -103,6 +104,14 @@ public partial class Oberflaeche : CanvasLayer
 		leistung.SetAnchorsPreset(Control.LayoutPreset.BottomLeft); leistung.Position = new Vector2(12, -40);
 		leistung.AddThemeColorOverride("font_outline_color", Colors.Black); leistung.AddThemeConstantOverride("outline_size", 4);
 		wurzel.AddChild(leistung);
+		// Fadenkreuz und Tastenhinweis der Ich-Perspektive
+		kreuz = new ColorRect { Color = Colors.White, Size = new Vector2(6, 6), MouseFilter = Control.MouseFilterEnum.Ignore };
+		kreuz.SetAnchorsPreset(Control.LayoutPreset.Center); kreuz.Position -= new Vector2(3, 3);
+		wurzel.AddChild(kreuz);
+		ichHilfe = new Label { MouseFilter = Control.MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Center };
+		ichHilfe.SetAnchorsPreset(Control.LayoutPreset.CenterBottom); ichHilfe.GrowHorizontal = Control.GrowDirection.Both; ichHilfe.Position = new Vector2(0, -74);
+		ichHilfe.AddThemeColorOverride("font_outline_color", Colors.Black); ichHilfe.AddThemeConstantOverride("outline_size", 5);
+		wurzel.AddChild(ichHilfe);
 		info = new Label { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
 		info.AddThemeColorOverride("font_outline_color", Colors.Black); info.AddThemeConstantOverride("outline_size", 5);
 		wurzel.AddChild(info);
@@ -167,6 +176,10 @@ public partial class Oberflaeche : CanvasLayer
 		for (int i = toasts.Count - 1; i >= 0; i--) if (toasts[i].bis < jetzt) { toasts[i].l.GetParent().QueueFree(); toasts.RemoveAt(i); }
 		LeisteAufbauen();
 		InfoAmZeiger();
+		bool ich = spiel.Ich.An, gef = spiel.Ich.Gefangen;
+		kreuz.Visible = ich && gef;
+		ichHilfe.Visible = ich && !menue.Visible;
+		if (ich) ichHilfe.Text = gef ? "P: Draufsicht · Alt: Mauszeiger · Umschalt: rennen · Leertaste: springen · Mausrad/R: drehen · Rechtsklick: Werkzeug weg" : "Mauszeiger frei – Klick ins Bild zum Umsehen · P: Draufsicht";
 		if (leistung.Visible) leistung.Text = $"{Engine.GetFramesPerSecond()} FPS · Hauptstrang {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0} ms · Simulation {spiel.SimMs:0.0} ms · {sim.E.Count:N0} Bauwerke · {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} Zeichenaufrufe";
 		takt += delta;
 		if (takt < .25) return;
@@ -222,7 +235,7 @@ public partial class Oberflaeche : CanvasLayer
 	{
 		var z = bed.Zeiger;
 		string t = null;
-		if (z != null && bed.Werkzeug == null)
+		if (z != null && bed.Werkzeug == null && !menue.Visible)
 		{
 			var (x, y) = bed.FeinFeld;
 			var e = sim.At(x, y);
@@ -238,7 +251,7 @@ public partial class Oberflaeche : CanvasLayer
 			}
 		}
 		info.Visible = t != null;
-		if (t != null) { info.Text = t; info.Position = GetViewport().GetMousePosition() + new Vector2(18, 14); }
+		if (t != null) { info.Text = t; info.Position = (spiel.Ich.An && spiel.Ich.Gefangen ? GetViewport().GetVisibleRect().Size / 2 : GetViewport().GetMousePosition()) + new Vector2(18, 14); }
 	}
 
 	void LeisteAufbauen()
@@ -296,7 +309,8 @@ public partial class Oberflaeche : CanvasLayer
 			int i = k.Keycode == Key.Key0 ? 9 : (int)(k.Keycode - Key.Key1);
 			if (i < slots.Count) bed.WerkzeugSetzen(bed.Werkzeug == slots[i] ? null : slots[i]);
 		}
-		else if (k.Keycode == Key.Space) sim.G.speed = sim.G.speed > 0 ? 0 : 1;
+		else if (k.Keycode == Key.Space && !spiel.Ich.An) sim.G.speed = sim.G.speed > 0 ? 0 : 1;
+		else if (k.Keycode == Key.Pause) sim.G.speed = sim.G.speed > 0 ? 0 : 1;
 		else if (k.Keycode == Key.F3) leistung.Visible = !leistung.Visible;
 		else if (k.Keycode == Key.Tab) AlleZeigen();
 		else if (k.Keycode == Key.Escape)
@@ -417,16 +431,37 @@ public partial class Oberflaeche : CanvasLayer
 		v.AddChild(Etikett("Grafik", MATT));
 		var sch = new HBoxContainer(); v.AddChild(sch);
 		sch.AddChild(new Label { Text = "Schatten", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-		foreach (var s in new[] { "hoch", "niedrig", "aus" }) sch.AddChild(Knopf(s, () => spiel.SchattenStufe = s));
+		foreach (var s in new[] { "hoch", "niedrig", "aus" }) sch.AddChild(Knopf(s, () => { spiel.SchattenStufe = s; spiel.EinstellungenSpeichern(); }));
 		var vs = new HBoxContainer(); v.AddChild(vs);
 		vs.AddChild(new Label { Text = "V-Sync", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
 		vs.AddChild(Knopf("an", () => DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Enabled)));
 		vs.AddChild(Knopf("aus", () => DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled)));
+		v.AddChild(Etikett("Ich-Perspektive", MATT));
+		v.AddChild(Regler("Maus-Empfindlichkeit", .2, 3, .05, spiel.Ich.Empfindlichkeit, x => { spiel.Ich.Empfindlichkeit = (float)x; spiel.EinstellungenSpeichern(); }, x => Math.Round(x * 100) + " %"));
+		v.AddChild(Regler("Sichtfeld", 55, 100, 1, spiel.Ich.Sichtfeld, x => { spiel.Ich.Sichtfeld = (float)x; spiel.EinstellungenSpeichern(); }, x => Math.Round(x) + "°"));
+		var um = new CheckButton { Text = "Maus umkehren", ButtonPressed = spiel.Ich.Umgekehrt, FocusMode = Control.FocusModeEnum.None };
+		um.Toggled += b => { spiel.Ich.Umgekehrt = b; spiel.EinstellungenSpeichern(); };
+		v.AddChild(um);
 		v.AddChild(Knopf("Vollbild an/aus", () => DisplayServer.WindowSetMode(DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Fullscreen ? DisplayServer.WindowMode.Windowed : DisplayServer.WindowMode.Fullscreen)));
 		v.AddChild(new HSeparator());
 		v.AddChild(Knopf("Beenden", () => { spiel.Speichern(); spiel.GetTree().Quit(); }));
 		return p;
 	}
 
-	public void MenueZeigen(bool an) { menue.Visible = an; spiel.Kamera.Gesperrt = an; }
+	static HBoxContainer Regler(string name, double min, double max, double schritt, double wert, Action<double> setzen, Func<double, string> fmt)
+	{
+		var h = new HBoxContainer();
+		h.AddChild(new Label { Text = name, CustomMinimumSize = new Vector2(150, 0) });
+		var r = new HSlider { MinValue = min, MaxValue = max, Step = schritt, Value = wert, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, FocusMode = Control.FocusModeEnum.None };
+		var l = new Label { Text = fmt(wert), CustomMinimumSize = new Vector2(52, 0) };
+		r.ValueChanged += x => { setzen(x); l.Text = fmt(x); };
+		h.AddChild(r); h.AddChild(l);
+		return h;
+	}
+
+	public void MenueZeigen(bool an)
+	{
+		menue.Visible = an; spiel.Kamera.Gesperrt = an;
+		if (spiel.Ich.An) Input.MouseMode = an ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
+	}
 }

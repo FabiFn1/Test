@@ -139,7 +139,7 @@ public sealed partial class Sim
 		WeltNeu();
 		E.Clear(); Array.Clear(grid); nextId = 1; Array.Clear(W.F);
 		W.GenTer(G.seed, G.carve);
-		Arb.Clear();
+		Arb.Clear(); Komplexe = new(); KomplexNr = 0; Auftraege = new(); Angebote = new(); Sps = new();
 		int o = OX;
 		Add("zentrale", 45 + o, 45 + o, 0); Add("bohrer", 37 + o, 47 + o, 0); Add("band", 39 + o, 47 + o, 0); Add("band", 40 + o, 47 + o, 0);
 		Add("ofen", 41 + o, 47 + o, 0); Add("band", 43 + o, 47 + o, 0); Add("band", 44 + o, 47 + o, 0); Add("mast", 40 + o, 45 + o, 0); Add("mast", 36 + o, 45 + o, 0);
