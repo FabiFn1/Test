@@ -128,7 +128,7 @@ public partial class Bedienung : Node3D
 			if (mb.Pressed)
 			{
 				if (Werkzeug == "x" || Werkzeug == "fx") { abrissZieht = true; Zeiger = f; Abriss(); }
-				else if (Werkzeug == "fundament" || IstLinie) { ziehStart = f; zieht = true; }
+				else if (Werkzeug == "fundament" || Werkzeug == "kx" || IstLinie) { ziehStart = f; zieht = true; }
 				else if (Werkzeug != null) { if (AufMir(Werkzeug, f.x, f.y)) sim.Toast("Hier stehst du gerade."); else sim.Place(Werkzeug, f.x, f.y, Rot); }
 				else AuswahlSetzen(sim.At((int)Math.Floor(w.Value.X), (int)Math.Floor(w.Value.Y)));
 			}
@@ -138,6 +138,7 @@ public partial class Bedienung : Node3D
 				if (zieht && ziehStart != null)
 				{
 					if (Werkzeug == "fundament") sim.BuildFund(ziehStart.Value, f);
+					else if (Werkzeug == "kx") { sim.KomplexNeu(ziehStart.Value, f); WerkzeugSetzen(null); spiel.Oberflaeche.Leitwarte.Zeigen(true); }
 					else Linie(ziehStart.Value, f);
 				}
 				zieht = false; ziehStart = null;
@@ -229,14 +230,14 @@ public partial class Bedienung : Node3D
 		flaeche.Visible = false;
 		if (Werkzeug == null || Zeiger == null || Werkzeug == "x" || Werkzeug == "fx") { mm.VisibleInstanceCount = 0; return; }
 		var z = Zeiger.Value;
-		if (Werkzeug == "fundament")
+		if (Werkzeug == "fundament" || Werkzeug == "kx")
 		{
 			mm.VisibleInstanceCount = 0;
 			var a = zieht && ziehStart != null ? ziehStart.Value : z;
 			int x0 = Math.Min(a.x, z.x), x1 = Math.Max(a.x, z.x), y0 = Math.Min(a.y, z.y), y1 = Math.Max(a.y, z.y);
 			int ht = Math.Min(7, sim.W.Lv(a.x, a.y) + sim.FundUp);
 			flaeche.Visible = true;
-			flaeche.MaterialOverride = gut;
+			flaeche.MaterialOverride = Werkzeug == "kx" ? schlecht : gut;
 			flaeche.Scale = new Vector3(x1 - x0 + 1, .06f, y1 - y0 + 1);
 			flaeche.Position = new Vector3((x0 + x1 + 1) / 2f, YL(Math.Max(ht, sim.W.Lv(a.x, a.y) + (sim.FundUp == 0 ? 1 : 0))) + .03f, (y0 + y1 + 1) / 2f);
 			return;

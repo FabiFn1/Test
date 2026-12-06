@@ -18,6 +18,7 @@ public partial class Oberflaeche : CanvasLayer
 	VBoxContainer lager, msListe, inspBox, meldungen;
 	HBoxContainer leiste;
 	PanelContainer insp, menue;
+	public Leitwarte Leitwarte;
 	OptionButton rezeptWahl, filterWahl, zielWahl;
 	Button tierKnopf, repKnopf, startKnopf, ausKnopf;
 	readonly List<(Label l, double bis)> toasts = new();
@@ -53,6 +54,7 @@ public partial class Oberflaeche : CanvasLayer
 		tempo.AddChild(Knopf("❚❚", () => sim.G.speed = sim.G.speed > 0 ? 0 : 1, "Pause (Leertaste)"));
 		tempo.AddChild(Knopf("1×", () => sim.G.speed = 1));
 		tempo.AddChild(Knopf("3×", () => sim.G.speed = 3));
+		tempo.AddChild(Knopf("Leitwarte", () => Leitwarte.Zeigen(true), "Leitwarte (L)"));
 		tempo.AddChild(Knopf("Menü", () => MenueZeigen(true)));
 
 		// Links oben: Meilenstein
@@ -100,6 +102,7 @@ public partial class Oberflaeche : CanvasLayer
 		wurzel.AddChild(meldungen);
 
 		menue = MenueBauen(wurzel);
+		Leitwarte = new Leitwarte(); wurzel.AddChild(Leitwarte); Leitwarte.Starte(spiel, Box(TAFEL));
 		leistung = new Label { Visible = false, Position = new Vector2(12, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
 		leistung.SetAnchorsPreset(Control.LayoutPreset.BottomLeft); leistung.Position = new Vector2(12, -40);
 		leistung.AddThemeColorOverride("font_outline_color", Colors.Black); leistung.AddThemeConstantOverride("outline_size", 4);
@@ -313,9 +316,11 @@ public partial class Oberflaeche : CanvasLayer
 		else if (k.Keycode == Key.Pause) sim.G.speed = sim.G.speed > 0 ? 0 : 1;
 		else if (k.Keycode == Key.F3) leistung.Visible = !leistung.Visible;
 		else if (k.Keycode == Key.Tab) AlleZeigen();
+		else if (k.Keycode == Key.L) Leitwarte.Zeigen(!Leitwarte.Visible);
 		else if (k.Keycode == Key.Escape)
 		{
-			if (menue.Visible) MenueZeigen(false);
+			if (Leitwarte.Visible) Leitwarte.Zeigen(false);
+			else if (menue.Visible) MenueZeigen(false);
 			else if (bed.Werkzeug != null) bed.WerkzeugSetzen(null);
 			else if (bed.Auswahl != null) bed.AuswahlSetzen(null);
 			else MenueZeigen(true);
