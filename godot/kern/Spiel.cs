@@ -95,10 +95,11 @@ public partial class Spiel : Node3D
 			Titel = new Titel(); Oberflaeche.AddChild(Titel); Titel.Starte(this, Oberflaeche.Tafelbox());
 			Kamera.Setze(new Vector3(z.x + 3, 0, z.y + 3), 70);
 		}
-		else if (!args.Contains("--messen") && !args.Contains("--oben")) Ich.Einschalten(new Vector3(z.x + 3, 0, z.y + 8.5f));
+		else if (!args.Contains("--messen") && !args.Contains("--oben")) IchAnDerZentrale();
 		if (args.Contains("--bild")) BildFuerPruefung(args);
 		if (!args.Contains("--bild")) { var vw = new Vorwaermen(); AddChild(vw); vw.Starte(this); }
-		if (args.Contains("--zeiten")) GetTree().CreateTimer(12).Timeout += () => { GD.Print("ZEITEN ", RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1e6, " Mio. Dreiecke, ", RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame), " Aufrufe", " | ", string.Join(" · ", Zeiten.OrderByDescending(q => q.Value).Select(q => $"{q.Key} {q.Value:0.00}"))); GetTree().Quit(); };
+		if (args.Contains("--zeiten")) GetTree().CreateTimer(12).Timeout += () => { GD.Print("ZEITEN ", RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1e6, " Mio. Dreiecke, ", RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame), " Aufrufe", " | ", string.Join(" · ", Zeiten.OrderByDescending(q => q.Value).Select(q => $"{q.Key} {q.Value:0.00}")), "\nSPITZEN ", string.Join(" · ", Spitzen.OrderByDescending(q => q.Value).Select(q => $"{q.Key} {q.Value:0.0}"))); GetTree().Quit(); };
+		if (args.Contains("--laufen")) GetTree().ProcessFrame += () => { if (Ich.An) { Ich.X = Math.Clamp(Ich.X + 4, 5, Schichtwerk.Welt.N - 5); } };
 		if (args.Contains("--messen")) { DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); var m = new Messung(); AddChild(m); m.Starte(this); }
 	}
 
@@ -147,11 +148,25 @@ public partial class Spiel : Node3D
 
 	// Zeitmessung je Abschnitt (F3 zeigt die teuersten)
 	readonly System.Diagnostics.Stopwatch uhr = new();
-	public readonly Dictionary<string, double> Zeiten = new();
+	public readonly Dictionary<string, double> Zeiten = new(), Spitzen = new(), Letzte = new();
+	int haengerZahl;
+	/// <summary>Bilder über 100 ms werden mit den Zeiten je Abschnitt in user://haenger.txt notiert (zur Fehlersuche)</summary>
+	void HaengerMerken(double delta)
+	{
+		if (delta < .1 || zeit < 8 || haengerZahl > 300) return;
+		haengerZahl++;
+		using var f = FileAccess.FileExists("user://haenger.txt") && haengerZahl > 1 ? FileAccess.Open("user://haenger.txt", FileAccess.ModeFlags.ReadWrite) : FileAccess.Open("user://haenger.txt", FileAccess.ModeFlags.Write);
+		if (f == null) return;
+		f.SeekEnd();
+		var ort = Ich.An ? $"zu Fuß {Ich.X:0},{Ich.Z:0} Blick {Mathf.RadToDeg(Ich.Gieren) % 360:0}°" : $"Draufsicht {Kamera.Ziel.X:0},{Kamera.Ziel.Z:0} Abstand {Kamera.Abstand:0}";
+		f.StoreLine($"{zeit:0.0} s · Bild {delta * 1000:0} ms · {ort} · {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1e6:0.0} Mio. Dreiecke · eigener Code: " + string.Join(", ", Letzte.Where(q => q.Value > .5).OrderByDescending(q => q.Value).Select(q => $"{q.Key} {q.Value:0.0}")));
+	}
 	void Uhr(string name)
 	{
 		double ms = uhr.Elapsed.TotalMilliseconds; uhr.Restart();
 		Zeiten[name] = Zeiten.GetValueOrDefault(name) * .9 + ms * .1;
+		if (ms > Spitzen.GetValueOrDefault(name)) Spitzen[name] = ms;
+		Letzte[name] = ms;
 	}
 
 	public override void _Process(double delta)
@@ -160,6 +175,7 @@ public partial class Spiel : Node3D
 		double dt = Math.Min(delta, .1);
 		uhr.Restart();
 		zeit += dt;
+		HaengerMerken(delta);
 		WarteSim();
 		Uhr("WarteSim");
 		simDt += dt;
@@ -264,7 +280,16 @@ public partial class Spiel : Node3D
 		EinstellungenSpeichern();
 		NachWeltwechsel();
 		Speichern();
-		var z = Sim.Zentrale; if (z != null) Ich.Einschalten(new Vector3(z.x + 3, 0, z.y + 8.5f));
+		IchAnDerZentrale();
+	}
+
+	/// <summary>Zu Fuß schräg vor der Zentrale beginnen, mit Blick auf sie (der Platz der Arbeiter bleibt frei)</summary>
+	public void IchAnDerZentrale()
+	{
+		var z = Sim.Zentrale; if (z == null) { Ich.Einschalten(); return; }
+		float s = z.def.S / 2f; var p = new Vector3(z.x + s + 4.5f, 0, z.y + s + 7.5f);
+		Ich.Einschalten(p);
+		Ich.Gieren = Mathf.Atan2(-(z.x + s - Ich.X), -(z.y + s - Ich.Z)); Ich.Neigen = -.12f;
 	}
 
 	public string Laden()
@@ -297,7 +322,7 @@ public partial class Spiel : Node3D
 		Sim.dirtyF = true; Gelaende.Aktualisieren(true); Bauwerke.Aktualisieren(true);
 		for (int i = 0; i < 256; i++) Natur.Neu.Add(i);
 		var z = Sim.Zentrale; if (z != null) Kamera.Setze(new Vector3(z.x - 3, 0, z.y + 3), 44);
-		if (Ich.An && z != null) Ich.Einschalten(new Vector3(z.x + 3, 0, z.y + 8.5f));
+		if (Ich.An && z != null) IchAnDerZentrale();
 	}
 
 	// Für automatische Prüfungen: ein Bild rendern und speichern
@@ -305,8 +330,9 @@ public partial class Spiel : Node3D
 	{
 		if (args.Contains("--fern")) Kamera.Setze(Kamera.Ziel, 300);
 		if (args.Contains("--nah")) Kamera.Setze(Kamera.Ziel, 18);
-		if (Ich.An) { Ich.Gieren = args.Contains("--zurueck") ? Mathf.Pi : 0; Ich.Neigen = -.08f; }
+		if (Ich.An && args.Contains("--zurueck")) { Ich.Gieren = Mathf.Pi; Ich.Neigen = -.08f; }
 		if (args.Contains("--nacht")) Sim.G.t = 1440 * .45;
+		if (args.Contains("--nebel")) { Atmosphaere.Typ = "nebel"; Atmosphaere.Bis = 1e9; Atmosphaere.Nebel = 1; Atmosphaere.Bewoelkt = .5f; }
 		if (args.Contains("--regen")) { Atmosphaere.Typ = "regen"; Atmosphaere.Bis = 1e9; Atmosphaere.Regen = 1; Atmosphaere.Bewoelkt = .95f; }
 		var wz = args.FirstOrDefault(a => a.StartsWith("--werkzeug="));
 		if (wz != null) { var z0 = Sim.Zentrale; Bedienung.WerkzeugSetzen(wz.Substring(11)); Bedienung.Zeiger = (z0.x - 4, z0.y + 8); Kamera.Setze(new Vector3(z0.x - 3, 0, z0.y + 9), 16); }

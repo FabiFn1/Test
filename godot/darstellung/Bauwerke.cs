@@ -23,7 +23,6 @@ public partial class Bauwerke : Node3D
 	/// <summary>Netze der Teile-Formen (für die Symbole)</summary>
 	public Dictionary<string, Mesh> Formen => teileMM.ToDictionary(q => q.Key, q => q.Value.Mesh);
 	readonly Dictionary<string, float[]> teilePuffer = new();
-	readonly Dictionary<string, int> teileZahl = new();
 	string[] form;
 	Color[] itemFarbe;
 	// Arbeiter
@@ -255,66 +254,93 @@ void fragment() {
 			mm.VisibleInstanceCount = 0;
 			var mi = new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-1, -1, -1), new Vector3(N + 2, 20, N + 2)) };
 			AddChild(mi);
-			teileMM[(string)key] = mm; teilePuffer[(string)key] = new float[4096 * 16]; teileZahl[(string)key] = 0;
+			teileMM[(string)key] = mm; teilePuffer[(string)key] = new float[mm.InstanceCount * 16];
 		}
 	}
 
 	const float IY = .405f;
 
+	// Teile auf den Bändern: auf mehrere Kerne verteilt. Jeder Abschnitt der Bandliste schreibt in eigene Puffer,
+	// danach werden die Puffer je Form hintereinander kopiert und in einem Stück an die Grafik gegeben.
+	sealed class TeileStueck { public float[][] buf; public int[] n; }
+	TeileStueck[] stuecke;
+	int[] formNr; string[] formName;
+
 	public void TeileZeichnen(Vector3 mitte, float weite, double vorlauf)
 	{
-		foreach (var k in teileZahl.Keys.ToList()) teileZahl[k] = 0;
+		if (formNr == null)
+		{
+			formName = teileMM.Keys.ToArray();
+			formNr = form.Select(f => Array.IndexOf(formName, f)).ToArray();
+			int P = Math.Clamp(System.Environment.ProcessorCount, 1, 16);
+			stuecke = new TeileStueck[P];
+			for (int i = 0; i < P; i++) stuecke[i] = new TeileStueck { buf = formName.Select(_ => new float[1024 * 16]).ToArray(), n = new int[formName.Length] };
+		}
+		int F = formName.Length;
 		float gr = weite > 200 ? Math.Min(2.8f, weite / 200f) : 1;
 		float x0 = mitte.X - weite, x1 = mitte.X + weite, z0 = mitte.Z - weite, z1 = mitte.Z + weite;
-		foreach (var b in sim.belts)
+		var belts = sim.belts; int B = belts.Count, PS = stuecke.Length;
+		System.Threading.Tasks.Parallel.For(0, PS, p =>
 		{
-			if (b.k == "leitung" || b.it.Count == 0 || b.x < x0 || b.x > x1 || b.y < z0 || b.y > z1) continue;
-			double ex = b.def.V * vorlauf, pv = 2;
-			int d = b.r; float dx = DX[d], dy = DY[d], y0 = YL(b.z);
-			foreach (var q in b.it)
+			var st = stuecke[p]; Array.Clear(st.n);
+			int von = (int)((long)B * p / PS), bis = (int)((long)B * (p + 1) / PS);
+			for (int bi = von; bi < bis; bi++)
 			{
-				double qt = Math.Max(q.t, Math.Min(q.t + ex, Math.Min(pv - Daten.Gap, 1))); pv = qt;
-				float lx, lz = 0, yy = 0, t = (float)qt;
-				if (b.cv == 0) { lx = -.5f + t; if (b.sl != 0) { float u = t * t * (3 - 2 * t); yy = b.sl > 0 ? u : 1 - u; } }
-				else { float f = t * Mathf.Pi / 2; lx = .5f - .5f * Mathf.Cos(f); lz = b.cv * (.5f - .5f * Mathf.Sin(f)); }
-				Setze(q.k, b.x + .5f + lx * dx - lz * dy, IY + y0 + yy, b.y + .5f + lx * dy + lz * dx, gr);
-			}
-		}
-		foreach (var e in sim.Art("kreuzung"))
-		{
-			if (e.x < x0 || e.x > x1 || e.y < z0 || e.y > z1) continue;
-			foreach (var l in e.lanes) foreach (var q in l)
+				var b = belts[bi];
+				if (b.it.Count == 0 || b.x < x0 || b.x > x1 || b.y < z0 || b.y > z1 || b.k == "leitung") continue;
+				double ex = b.def.V * vorlauf, pv = 2;
+				int d = b.r; float dx = DX[d], dy = DY[d], y0 = YL(b.z);
+				foreach (var q in b.it)
 				{
-					bool up = q.d % 2 == e.r % 2; float lx = -.5f + (float)q.t;
-					Setze(q.k, e.x + .5f + lx * DX[q.d], IY + YL(e.z) + (up ? .44f * Mathf.Sin(Mathf.Pi * (float)q.t) : 0), e.y + .5f + lx * DY[q.d], gr);
+					double qt = Math.Max(q.t, Math.Min(q.t + ex, Math.Min(pv - Daten.Gap, 1))); pv = qt;
+					float lx, lz = 0, yy = 0, t = (float)qt;
+					if (b.cv == 0) { lx = -.5f + t; if (b.sl != 0) { float u = t * t * (3 - 2 * t); yy = b.sl > 0 ? u : 1 - u; } }
+					else { float f = t * Mathf.Pi / 2; lx = .5f - .5f * Mathf.Cos(f); lz = b.cv * (.5f - .5f * Mathf.Sin(f)); }
+					Setze(st, q.k, b.x + .5f + lx * dx - lz * dy, IY + y0 + yy, b.y + .5f + lx * dy + lz * dx, gr);
 				}
-		}
-		foreach (var (f, mm) in teileMM)
+			}
+			if (p == 0)
+				foreach (var e in sim.Art("kreuzung"))
+				{
+					if (e.x < x0 || e.x > x1 || e.y < z0 || e.y > z1) continue;
+					foreach (var l in e.lanes) foreach (var q in l)
+						{
+							bool up = q.d % 2 == e.r % 2; float lx = -.5f + (float)q.t;
+							Setze(st, q.k, e.x + .5f + lx * DX[q.d], IY + YL(e.z) + (up ? .44f * Mathf.Sin(Mathf.Pi * (float)q.t) : 0), e.y + .5f + lx * DY[q.d], gr);
+						}
+				}
+		});
+		for (int f = 0; f < F; f++)
 		{
-			int n = teileZahl[f];
+			int n = 0; foreach (var st in stuecke) n += st.n[f];
+			var mm = teileMM[formName[f]];
+			mm.VisibleInstanceCount = 0;
+			if (n == 0) continue;
+			if (n > mm.InstanceCount)
+			{
+				int neu = Math.Max(n, mm.InstanceCount * 2);
+				mm.InstanceCount = neu; teilePuffer[formName[f]] = new float[neu * 16];
+			}
+			var buf = teilePuffer[formName[f]]; int o = 0;
+			foreach (var st in stuecke) { int c = st.n[f] * 16; if (c > 0) Array.Copy(st.buf[f], 0, buf, o, c); o += c; }
+			RenderingServer.MultimeshSetBuffer(mm.GetRid(), buf);
 			mm.VisibleInstanceCount = n;
-			if (n > 0) RenderingServer.MultimeshSetBuffer(mm.GetRid(), teilePuffer[f]);
 		}
 	}
 
-	void Setze(int k, float x, float y, float z, float gr)
+	void Setze(TeileStueck st, int k, float x, float y, float z, float gr)
 	{
-		string f = form[k];
-		int n = teileZahl[f];
-		var buf = teilePuffer[f]; var mm = teileMM[f];
-		if (n >= mm.InstanceCount)
-		{
-			int neu = mm.InstanceCount * 2;
-			mm.VisibleInstanceCount = 0; mm.InstanceCount = neu;
-			Array.Resize(ref buf, neu * 16); teilePuffer[f] = buf;
-		}
+		int f = formNr[k]; if (f < 0) return;
+		int n = st.n[f];
+		var buf = st.buf[f];
+		if ((n + 1) * 16 > buf.Length) { Array.Resize(ref buf, buf.Length * 2); st.buf[f] = buf; }
 		int o = n * 16; var c = itemFarbe[k];
 		// Puffer je Instanz: 3 × 4 Werte Transform (zeilenweise), dann 4 Werte eigene Daten (Einfärbung)
 		buf[o] = gr; buf[o + 1] = 0; buf[o + 2] = 0; buf[o + 3] = x;
 		buf[o + 4] = 0; buf[o + 5] = gr; buf[o + 6] = 0; buf[o + 7] = y;
 		buf[o + 8] = 0; buf[o + 9] = 0; buf[o + 10] = gr; buf[o + 11] = z;
 		buf[o + 12] = c.R; buf[o + 13] = c.G; buf[o + 14] = c.B; buf[o + 15] = 1;
-		teileZahl[f] = n + 1;
+		st.n[f] = n + 1;
 	}
 
 	// ---------- Arbeiter ----------

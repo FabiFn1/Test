@@ -69,7 +69,7 @@ public partial class Atmosphaere : Node3D
 		float k = (float)Math.Min(1, dt * .25);
 		Bewoelkt += (z.Item1 - Bewoelkt) * k; Regen += (z.Item2 - Regen) * k; Nebel += (z.Item3 - Nebel) * k;
 		sonne.LightEnergy *= 1 - .6f * Bewoelkt;
-		env.FogDensity = .0006f + .02f * Nebel + .004f * Regen;
+		env.FogDensity = .0006f + .045f * Nebel * Nebel + .006f * Regen;
 		env.FogLightColor = env.FogLightColor.Lerp(new Color(.5f, .54f, .58f) * (1 - .85f * nacht), Math.Max(Bewoelkt * .7f, Nebel));
 		himmel.SkyTopColor = himmel.SkyTopColor.Lerp(new Color(.4f, .44f, .5f) * (1 - .85f * nacht), Bewoelkt * .75f);
 		himmel.SkyHorizonColor = himmel.SkyHorizonColor.Lerp(new Color(.55f, .58f, .62f) * (1 - .85f * nacht), Bewoelkt * .6f);

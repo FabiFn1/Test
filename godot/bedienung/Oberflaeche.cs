@@ -114,7 +114,7 @@ public partial class Oberflaeche : CanvasLayer
 		Technik = new Technik(); wurzel.AddChild(Technik); Technik.Starte(spiel, Box(TAFEL));
 		Einweisung = new Einweisung(); wurzel.AddChild(Einweisung); Einweisung.Starte(spiel, Box(TAFEL));
 		leistung = new Label { Visible = false, Position = new Vector2(12, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
-		leistung.SetAnchorsPreset(Control.LayoutPreset.BottomLeft); leistung.Position = new Vector2(12, -40);
+		leistung.SetAnchorsPreset(Control.LayoutPreset.CenterTop); leistung.GrowHorizontal = Control.GrowDirection.Both; leistung.HorizontalAlignment = HorizontalAlignment.Center; leistung.Position = new Vector2(-420, 8); leistung.Size = new Vector2(840, 0);
 		leistung.AddThemeColorOverride("font_outline_color", Colors.Black); leistung.AddThemeConstantOverride("outline_size", 4);
 		wurzel.AddChild(leistung);
 		// Fadenkreuz und Tastenhinweis der Ich-Perspektive
@@ -198,7 +198,7 @@ public partial class Oberflaeche : CanvasLayer
 		kreuz.Visible = ich && gef;
 		ichHilfe.Visible = ich && !menue.Visible;
 		if (ich) ichHilfe.Text = gef ? "P: Draufsicht · Alt: Mauszeiger · Umschalt: rennen · Leertaste: springen · Mausrad/R: drehen · Rechtsklick: Werkzeug weg" : "Mauszeiger frei – Klick ins Bild zum Umsehen · P: Draufsicht";
-		if (leistung.Visible) leistung.Text = $"{Engine.GetFramesPerSecond()} FPS · Bild {1000.0 / Math.Max(1, Engine.GetFramesPerSecond()):0.0} ms · Spiellogik {spiel.Zeiten.Values.Sum():0.0} ms · Simulation {spiel.SimMs:0.0} ms · {sim.E.Count:N0} Bauwerke · {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} Zeichenaufrufe · {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1e6:0.0} Mio. Dreiecke\n" + string.Join(" · ", spiel.Zeiten.OrderByDescending(z => z.Value).Take(6).Select(z => $"{z.Key} {z.Value:0.0}"));
+		if (leistung.Visible) leistung.Text = $"{Engine.GetFramesPerSecond()} FPS · Bild {1000.0 / Math.Max(1, Engine.GetFramesPerSecond()):0.0} ms · Spiellogik {spiel.Zeiten.Values.Sum():0.0} ms · Simulation {spiel.SimMs:0.0} ms · {sim.E.Count:N0} Bauwerke · {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} Zeichenaufrufe · {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1e6:0.0} Mio. Dreiecke\n" + string.Join(" · ", spiel.Zeiten.OrderByDescending(z => z.Value).Take(6).Select(z => $"{z.Key} {z.Value:0.0}")) + "\nSpitzen: " + string.Join(" · ", spiel.Spitzen.OrderByDescending(z => z.Value).Take(4).Select(z => $"{z.Key} {z.Value:0}"));
 		takt += delta;
 		if (takt < .25) return;
 		takt = 0;
