@@ -60,7 +60,7 @@ public sealed partial class Sim
 		if (ex != null && IsBelt(ex))
 		{
 			if (ex.k == k && ex.r == r) return false;
-			if (ex.k == k) { ex.r = r; foreach (var q in ex.it) q.t = Math.Min(q.t, 1); dirtyB = true; Relist(); return true; }
+			if (ex.k == k) { ex.r = r; foreach (var q in ex.it) q.t = Math.Min(q.t, 1); dirtyB = true; KachelMerken(x - 1, y - 1, x + 1, y + 1); Relist(); return true; }
 		}
 		if (!Afford(k)) { if (!quiet) Toast("Nicht genug Material: " + KostenText(k)); return false; }
 		Pay(k);

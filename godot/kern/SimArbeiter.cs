@@ -143,7 +143,7 @@ public sealed partial class Sim
 			if (w.job == 0 || w.typ == "trag") continue;
 			if (w.typ == "bau")
 			{
-				e.bau -= dt * tempo; waechst = true;
+				e.bau -= dt * tempo; waechst = true; KachelMerken(e.x, e.y, e.x, e.y);
 				if (e.bau <= 0) { e.bau = 0; e.bau0 = 0; e.unr = 0; e.st = "wait"; dirtyK = dirtyP = true; Sfx("bau"); w.job = 0; }
 			}
 			else

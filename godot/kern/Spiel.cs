@@ -1,6 +1,7 @@
 // Hauptknoten der Godot-Fassung: Simulation, Darstellung, Bedienung und Oberfläche.
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 
 namespace Schichtwerk;
@@ -19,14 +20,35 @@ public partial class Spiel : Node3D
 	WorldEnvironment umgebung;
 	double zeit;
 	public string SchattenStufe = "hoch"; // hoch, niedrig, aus
+	// Die Simulation rechnet auf einem eigenen Kern, während Godot das Bild zeichnet:
+	// gestartet nach allen _Process-Aufrufen (FramePreDraw), abgewartet vor der nächsten Eingabe bzw. dem nächsten Bild.
+	Task simTask;
+	double simDt;
+	public double SimMs;
+
+	public void WarteSim() { if (simTask != null) { simTask.Wait(); simTask = null; } }
+
+	void StarteSim()
+	{
+		if (Sim == null || simTask != null || simDt <= 0) return;
+		double dt = simDt; simDt = 0;
+		simTask = Task.Run(() => { var t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Sim.Takt(dt); SimMs = SimMs * .9 + System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds * .1; });
+	}
+
+	public override void _Input(InputEvent ev) => WarteSim();
 
 	public override void _Ready()
 	{
 		var args = OS.GetCmdlineUserArgs();
 		if (args.Contains("--pruefung")) { int f = Pruefung.Lauf(); GetTree().Quit(f == 0 ? 0 : 1); return; }
+		ProcessPriority = -100; // vor allen anderen Knoten: erst auf die Simulation warten, dann lesen
+		RenderingServer.FramePreDraw += StarteSim;
 		Daten.Laden(FileAccess.GetFileAsString("res://daten/spiel.json"));
 		Sim = new Sim();
-		if (!(FileAccess.FileExists(PFAD) && !args.Contains("--neu") && LadeDatei())) Sim.Fresh();
+		string extra = args.FirstOrDefault(a => a.StartsWith("--stand="))?.Substring(8);
+		if (args.Contains("--messen")) extra = "res://test/schau4.json";
+		if (extra != null) Sim.Laden(extra.StartsWith("res://") ? FileAccess.GetFileAsString(extra) : System.IO.File.ReadAllText(extra));
+		else if (!(FileAccess.FileExists(PFAD) && !args.Contains("--neu") && LadeDatei())) Sim.Fresh();
 		Welt();
 		Gelaende = new Gelaende(); AddChild(Gelaende); Gelaende.Starte(Sim); Gelaende.Aktualisieren(true);
 		Bauwerke = new Bauwerke(); AddChild(Bauwerke); Bauwerke.Starte(Sim);
@@ -36,6 +58,7 @@ public partial class Spiel : Node3D
 		Bedienung = new Bedienung(); AddChild(Bedienung); Bedienung.Starte(this);
 		Oberflaeche = new Oberflaeche(); AddChild(Oberflaeche); Oberflaeche.Starte(this, Bedienung);
 		if (args.Contains("--bild")) BildFuerPruefung(args);
+		if (args.Contains("--messen")) { DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); var m = new Messung(); AddChild(m); m.Starte(this); }
 	}
 
 	void Welt()
@@ -61,7 +84,8 @@ public partial class Spiel : Node3D
 		if (Sim == null) return;
 		double dt = Math.Min(delta, .1);
 		zeit += dt;
-		Sim.Takt(dt);
+		WarteSim();
+		simDt += dt;
 		Gelaende.Aktualisieren();
 		Bauwerke.Aktualisieren();
 		var mitte = Kamera.Ziel; float weite = Math.Max(40, Kamera.Abstand * 1.6f);
@@ -83,6 +107,7 @@ public partial class Spiel : Node3D
 
 	public string Speichern()
 	{
+		WarteSim();
 		using var f = FileAccess.Open(PFAD, FileAccess.ModeFlags.Write);
 		if (f == null) return "Speichern fehlgeschlagen.";
 		f.StoreString(Sim.Speichern());
@@ -91,6 +116,7 @@ public partial class Spiel : Node3D
 
 	public string Laden()
 	{
+		WarteSim();
 		if (!FileAccess.FileExists(PFAD)) return "Noch kein Spielstand gespeichert.";
 		if (!LadeDatei()) return "Der Spielstand ließ sich nicht lesen.";
 		NachWeltwechsel();
@@ -99,6 +125,7 @@ public partial class Spiel : Node3D
 
 	public void NeuesSpiel(NeuesSpiel opt)
 	{
+		WarteSim();
 		Sim.Fresh(opt);
 		NachWeltwechsel();
 		Oberflaeche.Toast(opt.frei ? "Freies Bauen: Alles ist frei, Material kostet nichts." : "Neues Spiel.");
@@ -107,7 +134,7 @@ public partial class Spiel : Node3D
 	void NachWeltwechsel()
 	{
 		Bedienung.WerkzeugSetzen(null); Bedienung.AuswahlSetzen(null);
-		Sim.dirtyF = true; Gelaende.Aktualisieren(true);
+		Sim.dirtyF = true; Gelaende.Aktualisieren(true); Bauwerke.Aktualisieren(true);
 		var z = Sim.Zentrale; if (z != null) Kamera.Setze(new Vector3(z.x - 3, 0, z.y + 3), 44);
 	}
 

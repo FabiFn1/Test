@@ -12,7 +12,7 @@ public partial class Oberflaeche : CanvasLayer
 	Spiel spiel;
 	Sim sim => spiel.Sim;
 	Bedienung bed;
-	Label stromText, kasse, personal, msKopf, msName, msHinweis, inspTitel, inspText;
+	Label leistung, stromText, kasse, personal, msKopf, msName, msHinweis, inspTitel, inspText;
 	ProgressBar stromBalken;
 	VBoxContainer lager, msListe, inspBox, meldungen;
 	HBoxContainer leiste;
@@ -99,6 +99,10 @@ public partial class Oberflaeche : CanvasLayer
 		wurzel.AddChild(meldungen);
 
 		menue = MenueBauen(wurzel);
+		leistung = new Label { Visible = false, Position = new Vector2(12, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+		leistung.SetAnchorsPreset(Control.LayoutPreset.BottomLeft); leistung.Position = new Vector2(12, -40);
+		leistung.AddThemeColorOverride("font_outline_color", Colors.Black); leistung.AddThemeConstantOverride("outline_size", 4);
+		wurzel.AddChild(leistung);
 	}
 
 	// ---------- Bausteine ----------
@@ -159,6 +163,7 @@ public partial class Oberflaeche : CanvasLayer
 		double jetzt = Time.GetTicksMsec() / 1000.0;
 		for (int i = toasts.Count - 1; i >= 0; i--) if (toasts[i].bis < jetzt) { toasts[i].l.GetParent().QueueFree(); toasts.RemoveAt(i); }
 		LeisteAufbauen();
+		if (leistung.Visible) leistung.Text = $"{Engine.GetFramesPerSecond()} FPS · Hauptstrang {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0} ms · Simulation {spiel.SimMs:0.0} ms · {sim.E.Count:N0} Bauwerke · {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} Zeichenaufrufe";
 		takt += delta;
 		if (takt < .25) return;
 		takt = 0;
@@ -207,24 +212,53 @@ public partial class Oberflaeche : CanvasLayer
 		InspLive();
 	}
 
+	PopupMenu alleMenue;
+
 	void LeisteAufbauen()
 	{
 		var av = sim.Avail();
 		string sig = string.Join(",", av) + "|" + bed.Werkzeug;
 		if (sig == leisteSig) return;
-		leisteSig = sig; slots = av;
+		leisteSig = sig;
+		// Zehn Plätze wie im Original: die ersten freigeschalteten Bauwerke; alle übrigen über „Alle Bauwerke“ (Tab)
+		slots = av.Take(10).ToList();
 		foreach (var c in leiste.GetChildren()) c.QueueFree();
-		for (int i = 0; i < av.Count; i++)
+		for (int i = 0; i < slots.Count; i++)
 		{
-			string k = av[i]; var d = Daten.K[k];
-			var b = Knopf((i < 10 ? (i == 9 ? "0" : (i + 1).ToString()) + "  " : "") + d.Name, () => bed.WerkzeugSetzen(bed.Werkzeug == k ? null : k), d.Name + "\n" + sim.KostenText(k) + "\n\n" + d.Info);
+			string k = slots[i]; var d = Daten.K[k];
+			var b = Knopf((i == 9 ? "0" : (i + 1).ToString()) + "  " + d.Name, () => bed.WerkzeugSetzen(bed.Werkzeug == k ? null : k), d.Name + "\n" + sim.KostenText(k) + "\n\n" + d.Info);
 			b.ToggleMode = true; b.ButtonPressed = bed.Werkzeug == k;
 			leiste.AddChild(b);
+		}
+		if (av.Count > 10)
+		{
+			var alle = Knopf("Tab  Alle Bauwerke", AlleZeigen, "Alle freigeschalteten Bauwerke");
+			alle.ToggleMode = true; alle.ButtonPressed = bed.Werkzeug != null && !slots.Contains(bed.Werkzeug) && Daten.K.ContainsKey(bed.Werkzeug) && bed.Werkzeug != "x" && bed.Werkzeug != "fx";
+			leiste.AddChild(alle);
 		}
 		var x = Knopf("X  Abriss", () => bed.WerkzeugSetzen(bed.Werkzeug == "x" ? null : "x"), "Abreißen: klicken oder ziehen. Das Material kommt zurück.");
 		x.ToggleMode = true; x.ButtonPressed = bed.Werkzeug == "x"; leiste.AddChild(x);
 		var fx = Knopf("Fundament weg", () => bed.WerkzeugSetzen(bed.Werkzeug == "fx" ? null : "fx"), Daten.K["fx"].Info);
 		fx.ToggleMode = true; fx.ButtonPressed = bed.Werkzeug == "fx"; leiste.AddChild(fx);
+	}
+
+	void AlleZeigen()
+	{
+		if (alleMenue == null)
+		{
+			alleMenue = new PopupMenu();
+			AddChild(alleMenue);
+			alleMenue.IndexPressed += i => bed.WerkzeugSetzen(alleMenue.GetItemMetadata((int)i).AsString());
+		}
+		alleMenue.Clear();
+		foreach (var k in sim.Avail())
+		{
+			alleMenue.AddItem(Daten.K[k].Name + "   ·   " + sim.KostenText(k));
+			alleMenue.SetItemMetadata(alleMenue.ItemCount - 1, k);
+			alleMenue.SetItemTooltip(alleMenue.ItemCount - 1, Daten.K[k].Info);
+		}
+		var groesse = GetViewport().GetVisibleRect().Size;
+		alleMenue.Popup(new Rect2I((int)(groesse.X / 2 - 220), (int)(groesse.Y - 520), 440, 460));
 	}
 
 	public override void _UnhandledKeyInput(InputEvent ev)
@@ -236,6 +270,8 @@ public partial class Oberflaeche : CanvasLayer
 			if (i < slots.Count) bed.WerkzeugSetzen(bed.Werkzeug == slots[i] ? null : slots[i]);
 		}
 		else if (k.Keycode == Key.Space) sim.G.speed = sim.G.speed > 0 ? 0 : 1;
+		else if (k.Keycode == Key.F3) leistung.Visible = !leistung.Visible;
+		else if (k.Keycode == Key.Tab) AlleZeigen();
 		else if (k.Keycode == Key.Escape)
 		{
 			if (menue.Visible) MenueZeigen(false);

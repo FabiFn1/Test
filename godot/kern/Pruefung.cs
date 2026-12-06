@@ -79,6 +79,20 @@ public static class Pruefung
 		Pruefe("Teile auf den Bändern nach dem Laden", sim2.belts.Sum(b => b.it.Count), teileVorher);
 		for (int i = 0; i < 1800; i++) sim2.Takt(1.0 / 60);
 		Pruefe("Geladener Stand läuft weiter", sim2.G.total[ep] > gesamtVorher, true);
+		// Spielstand der JavaScript-Fassung: große Schau-Fabrik (16 Werke)
+		if (FileAccess.FileExists("res://test/schau4.json"))
+		{
+			var sim3 = new Sim();
+			t0 = Time.GetTicksMsec();
+			sim3.Laden(FileAccess.GetFileAsString("res://test/schau4.json"));
+			GD.Print("Schau-Fabrik geladen in ", Time.GetTicksMsec() - t0, " ms");
+			Pruefe("Bauwerke der Schau-Fabrik", sim3.E.Count, 51124);
+			t0 = Time.GetTicksMsec();
+			for (int i = 0; i < 30 * 20; i++) sim3.Step(1.0 / 30);
+			double ms = (Time.GetTicksMsec() - t0) / 600.0;
+			GD.Print($"Schau-Fabrik: {ms:0.00} ms je Simulationsschritt (30 Schritte je Sekunde, JavaScript brauchte etwa 16–26 ms je Bild)");
+			Pruefe("Schau-Fabrik liefert", Enumerable.Range(0, Daten.ItemId.Length).Sum(i => sim3.G.total[i]) > 0, true);
+		}
 		GD.Print(fehler == 0 ? "Ergebnis: alles gleich" : $"Ergebnis: {fehler} Abweichungen");
 		return fehler;
 	}

@@ -70,8 +70,10 @@ public sealed partial class Sim
 		WeltNeu();
 		W.GenTer(G.seed, G.carve);
 		Array.Clear(W.F);
-		if (s["fund"] is JsonArray fu) for (int i = 0; i + 1 < fu.Count; i += 2) W.F[fu[i].GetValue<int>()] = (byte)fu[i + 1].GetValue<int>();
-		if (s["ore"] is JsonArray or) for (int i = 0; i + 1 < or.Count; i += 2) W.Amt[or[i].GetValue<int>()] = or[i + 1].GetValue<int>();
+		// Spielstände der JavaScript-Fassung: Fundamente und Erzmengen stehen dort in G
+		var fundN = s["fund"] ?? g["fund"]; var oreN = s["ore"] ?? g["ore"];
+		if (fundN is JsonArray fu) for (int i = 0; i + 1 < fu.Count; i += 2) W.F[fu[i].GetValue<int>()] = (byte)fu[i + 1].GetValue<int>();
+		if (oreN is JsonArray or) for (int i = 0; i + 1 < or.Count; i += 2) W.Amt[or[i].GetValue<int>()] = or[i + 1].GetValue<int>();
 		W.PatchTotals();
 		E.Clear(); Array.Clear(grid); nextId = 1; Arb.Clear();
 		int maxId = 0;
@@ -85,7 +87,13 @@ public sealed partial class Sim
 			maxId = Math.Max(maxId, e.id);
 			double Z(string f, double std = 0) => o[f] is JsonValue v ? v.GetValue<double>() : std;
 			int It(string f) => o[f] is JsonValue v && Daten.Item.TryGetValue(v.GetValue<string>(), out int i) ? i : -1;
-			if (o["it"] is JsonArray it && e.it != null) foreach (var q in it) { int i = Daten.Item.GetValueOrDefault(q[1].GetValue<string>(), -1); if (i >= 0) e.it.Add(new Teil(q[0].GetValue<double>(), i)); }
+			if (o["it"] is JsonArray it && e.it != null)
+				foreach (var q in it)
+				{
+					// eigenes Format [t, k], JavaScript-Fassung {t, k}
+					var (tq, kq) = q is JsonArray qa ? (qa[0].GetValue<double>(), qa[1].GetValue<string>()) : (q["t"].GetValue<double>(), q["k"].GetValue<string>());
+					int i = Daten.Item.GetValueOrDefault(kq, -1); if (i >= 0) e.it.Add(new Teil(tq, i));
+				}
 			if (e.inv != null)
 			{
 				var inv = new double[e.inv.Length]; Mengen(o["inv"], inv); for (int i = 0; i < inv.Length; i++) e.inv[i] = (int)inv[i];
@@ -97,10 +105,10 @@ public sealed partial class Sim
 			e.tier = (int)Z("tier"); e.rej = (int)Z("rej"); e.oc = Z("oc", 1); e.gt = Z("gt", 1); e.bau = Z("bau"); e.bau0 = Z("bau0");
 			if (o["zu"] is JsonObject zu) { e.zuG = zu["g"]?.GetValue<bool>() ?? false; e.zuR = zu["r"]?.GetValue<bool>() ?? false; e.zuL = zu["l"]?.GetValue<bool>() ?? false; }
 			e.prio = o["prio"]?.GetValue<string>();
-			Weiche Wch(JsonNode w) => new() { k = Daten.Item.GetValueOrDefault(w["k"].GetValue<string>(), 0), d = w["d"].GetValue<int>(), t = w["t"].GetValue<double>(), v = w["v"].GetValue<double>() };
+			Weiche Wch(JsonNode w) => new() { k = Daten.Item.GetValueOrDefault(w["k"].GetValue<string>(), 0), d = w["d"]?.GetValue<int>() ?? 0, t = w["t"]?.GetValue<double>() ?? 0, v = w["v"]?.GetValue<double>() ?? 0 };
 			if (o["buf"] is JsonArray bu && e.buf != null) foreach (var w in bu) e.buf.Add(Wch(w));
-			if (o["sl"] is JsonArray sl && e.lanes != null) for (int a = 0; a < 2 && a < sl.Count; a++) foreach (var w in sl[a].AsArray()) e.lanes[a].Add(Wch(w));
-			if (o["fly"] is JsonObject fl) e.fly = new Flug { t = fl["t"].GetValue<double>(), dur = fl["dur"].GetValue<double>(), rein = fl["rein"]?.GetValue<bool>() ?? false, l = Liste(fl["l"]) };
+			if (o["sl"] is JsonArray sl && e.lanes != null && sl.Count == 2 && sl[0] is JsonArray) for (int a = 0; a < 2 && a < sl.Count; a++) foreach (var w in sl[a].AsArray()) e.lanes[a].Add(Wch(w));
+			if (o["fly"] is JsonObject fl) e.fly = new Flug { t = fl["t"].GetValue<double>(), dur = fl["dur"].GetValue<double>(), rein = fl["rein"] is JsonValue rv && (rv.TryGetValue<bool>(out bool rb) ? rb : rv.GetValue<double>() != 0), l = Liste(fl["l"]) };
 			if (o["zug"] is JsonObject zg) e.zug = new Zugfahrt { t = zg["t"].GetValue<double>(), s = zg["s"].GetValue<string>(), l = Liste(zg["l"]) };
 			if (e.k is "bohrer" or "schnellbohrer" or "oelpumpe") OreInfo(e);
 		}

@@ -82,52 +82,73 @@ public partial class Bauwerke : Node3D
 
 	static int Kachel(int x, int y) => (y / Gelaende.KACHEL) * (N / Gelaende.KACHEL) + x / Gelaende.KACHEL;
 
-	public void Aktualisieren()
+	/// <summary>Kacheln neu aufbauen, in denen sich Bauwerke geändert haben (beim Laden oder Weltwechsel alle)</summary>
+	public void Aktualisieren(bool alles = false)
 	{
-		if (sim.Version == version && !sim.dirtyK) return;
-		version = sim.Version; sim.dirtyK = false;
-		var listen = new Dictionary<(string, int), List<(Transform3D t, Color c)>>();
+		const int NK = N / Gelaende.KACHEL;
+		if (alles || version < 0) { for (int i = 0; i < NK * NK; i++) sim.Kacheln.Add(i); version = 0; }
+		if (sim.Kacheln.Count == 0) return;
+		var todo = sim.Kacheln.ToList(); sim.Kacheln.Clear();
+		foreach (int k in todo) KachelBauen(k % NK, k / NK);
+	}
+
+	void KachelBauen(int kx, int ky)
+	{
+		int k = ky * (N / Gelaende.KACHEL) + kx, x0 = kx * Gelaende.KACHEL, y0 = ky * Gelaende.KACHEL;
+		var listen = new Dictionary<string, List<(Transform3D t, Color c)>>();
 		void Setze(string netz, Transform3D t, Color c = default)
 		{
-			var key = (netz, Kachel(Math.Clamp((int)t.Origin.X, 0, N - 1), Math.Clamp((int)t.Origin.Z, 0, N - 1)));
-			if (!listen.TryGetValue(key, out var l)) listen[key] = l = new();
+			if (!listen.TryGetValue(netz, out var l)) listen[netz] = l = new();
 			l.Add((t, c));
 		}
-		foreach (var e in sim.E.Values)
-		{
-			float y = YL(e.z);
-			if (e.k == "leitung")
+		// Alle Bauwerke, deren Ursprungsfeld in dieser Kachel liegt
+		var gesehen = new HashSet<int>();
+		for (int y = y0; y < y0 + Gelaende.KACHEL; y++)
+			for (int x = x0; x < x0 + Gelaende.KACHEL; x++)
 			{
-				// Rohr: Arm in Laufrichtung und zu jedem einspeisenden Nachbarn, Knoten in der Mitte, Stütze darunter
-				var p = new Vector3(e.x + .5f, y + .3f, e.y + .5f);
-				void Arm(int d) { var t = new Transform3D(new Basis(Vector3.Up, -d * Mathf.Pi / 2), p); Setze("rohr_halb", t); Setze("rohr_flansch", t); }
-				Arm(e.r); int ein = 0;
-				for (int d = 0; d < 4; d++) { if (d == e.r) continue; var q = sim.At(e.x + DX[d], e.y + DY[d]); if (q != null && sim.Feeds(q, e.x, e.y, (d + 2) % 4)) { Arm(d); ein++; } }
-				if (ein == 0) Arm((e.r + 2) % 4);
-				Setze("rohr_knoten", new Transform3D(Basis.Identity, p));
-				Setze("rohr_stuetze", new Transform3D(Basis.Identity, p - new Vector3(0, .2f, 0)));
-				continue;
+				int id = sim.grid[y * N + x];
+				if (id == 0 || !gesehen.Add(id)) continue;
+				var e = sim.E.GetValueOrDefault(id);
+				if (e == null || e.x / Gelaende.KACHEL != kx || e.y / Gelaende.KACHEL != ky) continue;
+				Eintragen(e, Setze);
 			}
-			string name = e.k;
-			if (e.def.Band) name = e.sl > 0 ? "band_u" : e.sl < 0 ? "band_d" : e.cv == 1 ? "band_l" : e.cv == -1 ? "band_r" : "band_s";
-			if (M(name) == null) continue;
-			float s = e.def.S;
-			var basis = new Basis(Vector3.Up, -e.r * Mathf.Pi / 2);
-			// Baustelle: das Gebäude wächst mit dem Baufortschritt aus dem Boden
-			if (e.bau > 0 && e.bau0 > 0) basis = basis.Scaled(new Vector3(1, .12f + .88f * (float)(1 - e.bau / e.bau0), 1));
-			var tr = new Transform3D(basis, new Vector3(e.x + s / 2, y, e.y + s / 2));
-			Color c = e.k == "schnellband" ? C2 : e.k == "expressband" ? C3 : C1;
-			Setze(name, tr, c);
-		}
-		// Gruppen ersetzen, nicht mehr gebrauchte entfernen
-		foreach (var key in gruppen.Keys.ToList()) if (!listen.ContainsKey(key)) { gruppen[key].QueueFree(); gruppen.Remove(key); }
-		foreach (var (key, l) in listen)
+		foreach (var key in gruppen.Keys.Where(q => q.kachel == k && !listen.ContainsKey(q.netz)).ToList()) { gruppen[key].QueueFree(); gruppen.Remove(key); }
+		foreach (var (netz, l) in listen)
 		{
+			var key = (netz, k);
 			if (!gruppen.TryGetValue(key, out var mi)) { mi = new MultiMeshInstance3D(); AddChild(mi); gruppen[key] = mi; }
-			var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = festNetz[key.Item1], InstanceCount = l.Count };
+			var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = festNetz[netz], InstanceCount = l.Count };
 			for (int i = 0; i < l.Count; i++) { mm.SetInstanceTransform(i, l[i].t); mm.SetInstanceColor(i, l[i].c == default ? Colors.White : l[i].c); }
 			mi.Multimesh = mm;
 		}
+	}
+
+	void Eintragen(Ent e, Action<string, Transform3D, Color> Setze)
+	{
+		float y = YL(e.z);
+		if (e.k == "leitung")
+		{
+			// Rohr: Arm in Laufrichtung und zu jedem einspeisenden Nachbarn, Knoten in der Mitte, Stütze darunter
+			var p = new Vector3(e.x + .5f, y + .3f, e.y + .5f);
+			void Arm(int d) { var t = new Transform3D(new Basis(Vector3.Up, -d * Mathf.Pi / 2), p); M("rohr_halb"); M("rohr_flansch"); Setze("rohr_halb", t, default); Setze("rohr_flansch", t, default); }
+			Arm(e.r); int ein = 0;
+			for (int d = 0; d < 4; d++) { if (d == e.r) continue; var q = sim.At(e.x + DX[d], e.y + DY[d]); if (q != null && sim.Feeds(q, e.x, e.y, (d + 2) % 4)) { Arm(d); ein++; } }
+			if (ein == 0) Arm((e.r + 2) % 4);
+			M("rohr_knoten"); M("rohr_stuetze");
+			Setze("rohr_knoten", new Transform3D(Basis.Identity, p), default);
+			Setze("rohr_stuetze", new Transform3D(Basis.Identity, p - new Vector3(0, .2f, 0)), default);
+			return;
+		}
+		string name = e.k;
+		if (e.def.Band) name = e.sl > 0 ? "band_u" : e.sl < 0 ? "band_d" : e.cv == 1 ? "band_l" : e.cv == -1 ? "band_r" : "band_s";
+		if (M(name) == null) return;
+		float s = e.def.S;
+		var basis = new Basis(Vector3.Up, -e.r * Mathf.Pi / 2);
+		// Baustelle: das Gebäude wächst mit dem Baufortschritt aus dem Boden
+		if (e.bau > 0 && e.bau0 > 0) basis = basis.Scaled(new Vector3(1, .12f + .88f * (float)(1 - e.bau / e.bau0), 1));
+		var tr = new Transform3D(basis, new Vector3(e.x + s / 2, y, e.y + s / 2));
+		Color c = e.k == "schnellband" ? C2 : e.k == "expressband" ? C3 : C1;
+		Setze(name, tr, c);
 	}
 
 	/// <summary>Drehende Teile: nur in Kameranähe, jedes Bild neu</summary>

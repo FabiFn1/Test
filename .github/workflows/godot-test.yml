@@ -30,7 +30,11 @@ jobs:
           mkdir -p godot/build
           cd godot && godot --headless --export-release "Windows Desktop" build/Schichtwerk.exe
           ls -la build
+      - name: Als ZIP verpacken (exe und Datenordner der .NET-Fassung)
+        run: |
+          apt-get update -qq && apt-get install -y -qq zip >/dev/null
+          cd godot/build && zip -qr ../Schichtwerk-Godot-Windows.zip . && ls -la ..
       - uses: actions/upload-artifact@v4
         with:
           name: Schichtwerk-Godot-Windows
-          path: godot/build/
+          path: godot/Schichtwerk-Godot-Windows.zip
