@@ -13,6 +13,8 @@ public partial class Oberflaeche : CanvasLayer
 	Sim sim => spiel.Sim;
 	Bedienung bed;
 	ColorRect kreuz;
+	bool tafelnAus;
+	PanelContainer tafelRechts, tafelLinks;
 	Control wurzel;
 	Label ichHilfe, info, leistung, stromText, kasse, personal, msKopf, msName, msHinweis, inspTitel, inspText;
 	ProgressBar stromBalken;
@@ -40,7 +42,7 @@ public partial class Oberflaeche : CanvasLayer
 		wurzel.Theme = Thema();
 
 		// Rechts oben: Strom, Lager, Kasse, Personal, Tempo
-		var rechts = Tafel(wurzel, Control.LayoutPreset.TopRight, new Vector2(-292, 12), 280);
+		var rechts = tafelRechts = Tafel(wurzel, Control.LayoutPreset.TopRight, new Vector2(-292, 12), 280);
 		var rb = new VBoxContainer(); rechts.AddChild(rb);
 		rb.AddChild(Etikett("STROM", MATT));
 		stromText = new Label(); rb.AddChild(stromText);
@@ -63,7 +65,7 @@ public partial class Oberflaeche : CanvasLayer
 		fenster.AddChild(Knopf("Menü", () => MenueZeigen(true), "Menü (Esc)"));
 
 		// Links oben: Meilenstein
-		var links = Tafel(wurzel, Control.LayoutPreset.TopLeft, new Vector2(12, 12), 330);
+		var links = tafelLinks = Tafel(wurzel, Control.LayoutPreset.TopLeft, new Vector2(12, 12), 330);
 		var lb = new VBoxContainer(); links.AddChild(lb);
 		msKopf = Etikett("", MATT); lb.AddChild(msKopf);
 		msName = new Label(); msName.AddThemeFontSizeOverride("font_size", 22); lb.AddChild(msName);
@@ -184,6 +186,8 @@ public partial class Oberflaeche : CanvasLayer
 	{
 		if (sim == null) return;
 		wurzel.Visible = spiel.Titel == null;
+		tafelRechts.Visible = tafelLinks.Visible = !tafelnAus;
+		Einweisung.Modulate = tafelnAus ? new Color(1, 1, 1, 0) : Colors.White;
 		foreach (var (art, text) in sim.Meldungen) { if (art == "toast") Toast(text); else if (art == "sfx") spiel.Klang.Spiele(text); else if (art == "meilenstein") { leisteSig = ""; spiel.Klang.Spiele("meilenstein"); } }
 		sim.Meldungen.Clear();
 		double jetzt = Time.GetTicksMsec() / 1000.0;
@@ -201,7 +205,7 @@ public partial class Oberflaeche : CanvasLayer
 		// Strom des Netzes der Zentrale
 		var z = sim.Zentrale; var n = z?.net;
 		double gen = n?.gen ?? 0, dem = n?.dem ?? 0;
-		stromText.Text = $"{Zahl(dem)} / {Zahl(gen)} MW";
+		stromText.Text = $"{Zahl(dem)} / {Zahl(gen)} MW   ·   {Atmosphaere.NAME.GetValueOrDefault(spiel.Atmosphaere.Typ)}";
 		stromBalken.MaxValue = Math.Max(1, gen); stromBalken.Value = Math.Min(dem, gen);
 		stromBalken.Modulate = dem > gen ? STOER : Colors.White;
 		kasse.Text = Zahl(sim.G.cr) + " CR";
@@ -328,6 +332,7 @@ public partial class Oberflaeche : CanvasLayer
 		else if (k.Keycode == Key.Space && !spiel.Ich.An) sim.G.speed = sim.G.speed > 0 ? 0 : 1;
 		else if (k.Keycode == Key.Pause) sim.G.speed = sim.G.speed > 0 ? 0 : 1;
 		else if (k.Keycode == Key.F3) leistung.Visible = !leistung.Visible;
+		else if (k.Keycode == Key.H) { tafelnAus = !tafelnAus; Toast(tafelnAus ? "Tafeln ausgeblendet (H blendet sie wieder ein)." : ""); }
 		else if (k.Keycode == Key.Tab) AlleZeigen();
 		else if (k.Keycode == Key.L) Leitwarte.Zeigen(!Leitwarte.Visible);
 		else if (k.Keycode == Key.T) Technik.Zeigen(!Technik.Visible);
@@ -450,6 +455,9 @@ public partial class Oberflaeche : CanvasLayer
 		var sch = new HBoxContainer(); v.AddChild(sch);
 		sch.AddChild(new Label { Text = "Schatten", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
 		foreach (var s in new[] { "hoch", "niedrig", "aus" }) sch.AddChild(Knopf(s, () => { spiel.SchattenStufe = s; spiel.EinstellungenSpeichern(); }));
+		var we = new CheckButton { Text = "Wetter", ButtonPressed = spiel.Atmosphaere.WetterAn, FocusMode = Control.FocusModeEnum.None };
+		we.Toggled += b => { spiel.Atmosphaere.WetterAn = b; spiel.EinstellungenSpeichern(); };
+		v.AddChild(we);
 		var tn = new CheckButton { Text = "Tag und Nacht", ButtonPressed = spiel.TagNacht, FocusMode = Control.FocusModeEnum.None };
 		tn.Toggled += b => { spiel.TagNacht = b; spiel.EinstellungenSpeichern(); };
 		v.AddChild(tn);

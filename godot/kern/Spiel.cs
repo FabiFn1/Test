@@ -18,6 +18,8 @@ public partial class Spiel : Node3D
 	public Gras Gras;
 	public Klang Klang;
 	public Symbole Symbole;
+	public Atmosphaere Atmosphaere;
+	public float Nacht;
 	public Oberflaeche Oberflaeche;
 	double autoT;
 	public int Platz = 1;
@@ -75,6 +77,7 @@ public partial class Spiel : Node3D
 		Bauwerke = new Bauwerke(); AddChild(Bauwerke); Bauwerke.Starte(Sim);
 		Natur = new Natur(); AddChild(Natur); Natur.Starte(Sim);
 		Symbole = new Symbole(); AddChild(Symbole); Symbole.Starte(this, Bauwerke.Formen);
+		Atmosphaere = new Atmosphaere(); AddChild(Atmosphaere); Atmosphaere.Starte(this);
 		var z = Sim.Zentrale;
 		Kamera = new Kamera { Hoehe = Sim.W.Lv }; AddChild(Kamera);
 		Kamera.Setze(new Vector3(z.x - 3, 0, z.y + 3), 44);
@@ -136,6 +139,7 @@ public partial class Spiel : Node3D
 		himmel.SkyTopColor = nachtOben.Lerp(new Color(.25f, .45f, .75f), tagH);
 		himmel.SkyHorizonColor = nachtHor.Lerp(new Color(.68f, .76f, .85f), tagH).Lerp(new Color(.95f, .55f, .35f), rot * .7f);
 		env.FogLightColor = new Color(.08f, .1f, .16f).Lerp(new Color(.7f, .76f, .84f), tagH);
+		Nacht = 1 - tagH;
 	}
 
 	public override void _Process(double delta)
@@ -159,6 +163,7 @@ public partial class Spiel : Node3D
 		// Arbeiter: in der Ich-Perspektive in Menschengröße (ein Feld ≈ 2 m)
 		Bauwerke.ArbeiterZeichnen(ich ? 2f : 1.3f);
 		Gras.Sichtbar(ich || Kamera.Abstand < 22, mitte);
+		Atmosphaere.Takt(dt, Nacht, ich ? Ich.Cam.GlobalPosition : Kamera.GlobalPosition, umgebung.Environment, himmel, sonne);
 		Symbole.Schilder(mitte, ich ? 22 : Kamera.Abstand < 90 ? Kamera.Abstand * .7f : 0);
 		if (Titel != null) { Kamera.GierenSoll += (float)dt * .045f; Sim.G.speed = Sim.G.speed; }
 		else { autoT += delta; if (autoT > 60) { autoT = 0; Speichern(); } }
@@ -182,7 +187,7 @@ public partial class Spiel : Node3D
 	public void EinstellungenSpeichern()
 	{
 		var d = new Godot.Collections.Dictionary { ["maus"] = Ich.Empfindlichkeit, ["fov"] = Ich.Sichtfeld, ["umkehren"] = Ich.Umgekehrt, ["schatten"] = SchattenStufe,
-			["platz"] = Platz, ["tagnacht"] = TagNacht, ["gesamt"] = Klang.Gesamt, ["effekte"] = Klang.Effekte, ["musik"] = Klang.Musik, ["werkshalle"] = Klang.Werkshalle };
+			["wetter"] = Atmosphaere.WetterAn, ["platz"] = Platz, ["tagnacht"] = TagNacht, ["gesamt"] = Klang.Gesamt, ["effekte"] = Klang.Effekte, ["musik"] = Klang.Musik, ["werkshalle"] = Klang.Werkshalle };
 		using var f = FileAccess.Open(EINST, FileAccess.ModeFlags.Write); f?.StoreString(Json.Stringify(d));
 	}
 
@@ -202,6 +207,7 @@ public partial class Spiel : Node3D
 		if (d.ContainsKey("umkehren")) Ich.Umgekehrt = (bool)d["umkehren"];
 		if (d.ContainsKey("schatten")) SchattenStufe = (string)d["schatten"];
 		if (d.ContainsKey("tagnacht")) TagNacht = (bool)d["tagnacht"];
+		if (d.ContainsKey("wetter")) Atmosphaere.WetterAn = (bool)d["wetter"];
 		if (d.ContainsKey("gesamt")) { Klang.Gesamt = (float)d["gesamt"]; Klang.Effekte = (float)d["effekte"]; Klang.Musik = (float)d["musik"]; Klang.Werkshalle = (float)d["werkshalle"]; Klang.Lautstaerken(); }
 	}
 
@@ -274,6 +280,7 @@ public partial class Spiel : Node3D
 		if (args.Contains("--nah")) Kamera.Setze(Kamera.Ziel, 18);
 		if (Ich.An) { Ich.Gieren = args.Contains("--zurueck") ? Mathf.Pi : 0; Ich.Neigen = -.08f; }
 		if (args.Contains("--nacht")) Sim.G.t = 1440 * .45;
+		if (args.Contains("--regen")) { Atmosphaere.Typ = "regen"; Atmosphaere.Bis = 1e9; Atmosphaere.Regen = 1; Atmosphaere.Bewoelkt = .95f; }
 		var wz = args.FirstOrDefault(a => a.StartsWith("--werkzeug="));
 		if (wz != null) { var z0 = Sim.Zentrale; Bedienung.WerkzeugSetzen(wz.Substring(11)); Bedienung.Zeiger = (z0.x - 4, z0.y + 8); Kamera.Setze(new Vector3(z0.x - 3, 0, z0.y + 9), 16); }
 		if (args.Contains("--abend")) Sim.G.t = 1440 * .18;
