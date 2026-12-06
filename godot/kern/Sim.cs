@@ -58,7 +58,7 @@ public sealed class Ent
 public sealed class Stand
 {
 	public double[] stock, total, del, entn;
-	public int ms, arb = 3, rockets, seed;
+	public int ms, arb = 3, rockets, seed, tut = -2;
 	public double cr = 500, speed = 1, t, lost, ausf;
 	public bool frei, won2;
 	public string schw;

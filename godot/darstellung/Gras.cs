@@ -41,11 +41,13 @@ void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float w = sin(TIME * 1.6 + wp.x * 0.31 + wp.z * 0.23) * 0.6 + sin(TIME * 2.7 + wp.x * 0.9 - wp.z * 0.4) * 0.3;
 	float h = UV2.x;
+	// Wie der Boden beleuchten: Halme haben keine sinnvolle Flächennormale
+	NORMAL = vec3(0.0, 1.0, 0.0);
 	VERTEX.x += w * 0.13 * h * h;
 	VERTEX.z += w * 0.07 * h * h;
 }
 void fragment() {
-	ALBEDO = texture(farbe, UV).rgb * 1.5;
+	ALBEDO = texture(farbe, UV).rgb * vec3(2.0, 2.3, 1.7);
 	ALPHA = texture(alpha, UV).g;
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
 	ROUGHNESS = 0.9;

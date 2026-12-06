@@ -36,7 +36,7 @@ public partial class Technik : PanelContainer
 	{
 		Visible = an; spiel.Kamera.Gesperrt = an;
 		if (spiel.Ich.An) Input.MouseMode = an ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
-		if (an) Zeichnen();
+		if (an) { Zeichnen(); spiel.Oberflaeche.Einweisung.TechnikGesehen = true; }
 	}
 
 	Label Zeile(string s, Color? c = null, int groesse = 0)

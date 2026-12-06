@@ -21,6 +21,7 @@ public partial class Oberflaeche : CanvasLayer
 	PanelContainer insp, menue;
 	public Leitwarte Leitwarte;
 	public Technik Technik;
+	public Einweisung Einweisung;
 	OptionButton rezeptWahl, filterWahl, zielWahl;
 	Button tierKnopf, repKnopf, startKnopf, ausKnopf;
 	readonly List<(Label l, double bis)> toasts = new();
@@ -56,9 +57,10 @@ public partial class Oberflaeche : CanvasLayer
 		tempo.AddChild(Knopf("❚❚", () => sim.G.speed = sim.G.speed > 0 ? 0 : 1, "Pause (Leertaste)"));
 		tempo.AddChild(Knopf("1×", () => sim.G.speed = 1));
 		tempo.AddChild(Knopf("3×", () => sim.G.speed = 3));
-		tempo.AddChild(Knopf("Leitwarte", () => Leitwarte.Zeigen(true), "Leitwarte (L)"));
-		tempo.AddChild(Knopf("Technik", () => Technik.Zeigen(true), "Meilensteine, Rezepte und Bauwerke (T)"));
-		tempo.AddChild(Knopf("Menü", () => MenueZeigen(true)));
+		var fenster = new HBoxContainer(); rb.AddChild(fenster);
+		fenster.AddChild(Knopf("Leitwarte", () => Leitwarte.Zeigen(true), "Leitwarte (L)"));
+		fenster.AddChild(Knopf("Technik", () => Technik.Zeigen(true), "Meilensteine, Rezepte und Bauwerke (T)"));
+		fenster.AddChild(Knopf("Menü", () => MenueZeigen(true), "Menü (Esc)"));
 
 		// Links oben: Meilenstein
 		var links = Tafel(wurzel, Control.LayoutPreset.TopLeft, new Vector2(12, 12), 330);
@@ -107,6 +109,7 @@ public partial class Oberflaeche : CanvasLayer
 		menue = MenueBauen(wurzel);
 		Leitwarte = new Leitwarte(); wurzel.AddChild(Leitwarte); Leitwarte.Starte(spiel, Box(TAFEL));
 		Technik = new Technik(); wurzel.AddChild(Technik); Technik.Starte(spiel, Box(TAFEL));
+		Einweisung = new Einweisung(); wurzel.AddChild(Einweisung); Einweisung.Starte(spiel, Box(TAFEL));
 		leistung = new Label { Visible = false, Position = new Vector2(12, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
 		leistung.SetAnchorsPreset(Control.LayoutPreset.BottomLeft); leistung.Position = new Vector2(12, -40);
 		leistung.AddThemeColorOverride("font_outline_color", Colors.Black); leistung.AddThemeConstantOverride("outline_size", 4);

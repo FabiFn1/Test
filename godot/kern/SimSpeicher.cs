@@ -22,7 +22,7 @@ public sealed partial class Sim
 		var g = new JsonObject
 		{
 			["stock"] = Mengen(G.stock), ["total"] = Mengen(G.total), ["del"] = Mengen(G.del), ["entn"] = Mengen(G.entn),
-			["ms"] = G.ms, ["arb"] = G.arb, ["rockets"] = G.rockets, ["seed"] = G.seed, ["cr"] = G.cr, ["speed"] = G.speed, ["t"] = G.t,
+			["ms"] = G.ms, ["tut"] = G.tut, ["arb"] = G.arb, ["rockets"] = G.rockets, ["seed"] = G.seed, ["cr"] = G.cr, ["speed"] = G.speed, ["t"] = G.t,
 			["lost"] = G.lost, ["ausf"] = G.ausf, ["frei"] = G.frei, ["won2"] = G.won2, ["schw"] = G.schw,
 			["getragen"] = G.getragen, ["versand"] = G.versand, ["geliefert"] = G.geliefert, ["zuege"] = G.zuege,
 			["carve"] = new JsonArray(G.carve.Select(i => (JsonNode)i).ToArray()),
@@ -68,7 +68,7 @@ public sealed partial class Sim
 		double D(string k, double std = 0) => g[k] is JsonValue v ? v.GetValue<double>() : std;
 		G = new Stand(Daten.ItemId.Length)
 		{
-			ms = (int)D("ms"), arb = (int)D("arb", 3), rockets = (int)D("rockets"), seed = (int)D("seed"), cr = D("cr", 500), speed = D("speed", 1), t = D("t"),
+			ms = (int)D("ms"), tut = (int)D("tut", -2), arb = (int)D("arb", 3), rockets = (int)D("rockets"), seed = (int)D("seed"), cr = D("cr", 500), speed = D("speed", 1), t = D("t"),
 			lost = D("lost"), ausf = D("ausf"), frei = g["frei"]?.GetValue<bool>() ?? false, won2 = g["won2"]?.GetValue<bool>() ?? false, schw = g["schw"]?.GetValue<string>() ?? "normal",
 			getragen = D("getragen"), versand = D("versand"), geliefert = D("geliefert"), zuege = D("zuege"),
 			carve = g["carve"] is JsonArray ca ? ca.Select(x => x.GetValue<int>()).ToList() : new(),

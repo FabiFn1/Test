@@ -24,7 +24,7 @@ public partial class Bedienung : Node3D
 	Vector2 rechtsStart;
 	MultiMeshInstance3D vorschau;
 	StandardMaterial3D gut, schlecht;
-	MeshInstance3D flaeche;
+	MeshInstance3D flaeche, pfeil;
 	public event Action Geaendert;
 
 	public void Starte(Spiel s)
@@ -37,6 +37,13 @@ public partial class Bedienung : Node3D
 		AddChild(vorschau);
 		flaeche = new MeshInstance3D { Mesh = new BoxMesh { Size = Vector3.One }, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 		AddChild(flaeche);
+		// Gelber Pfeil am Ausgang großer Maschinen
+		var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); st.SetNormal(Vector3.Up);
+		// Flaches Dreieck, Spitze nach +X (Ausgangsrichtung bei Drehung 0), von oben im Uhrzeigersinn
+		st.AddVertex(new Vector3(-.3f, 0, -.32f)); st.AddVertex(new Vector3(.38f, 0, 0)); st.AddVertex(new Vector3(-.3f, 0, .32f));
+		pfeil = new MeshInstance3D { Mesh = st.Commit(), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+			MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(.95f, .75f, .15f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled } };
+		AddChild(pfeil);
 	}
 
 	public void WerkzeugSetzen(string k)
@@ -227,7 +234,7 @@ public partial class Bedienung : Node3D
 			if (w != null) { zeigerFein = w.Value; Zeiger = FeldFuer(w.Value, Groesse); if (abrissZieht) Abriss(); } else Zeiger = null;
 		}
 		var mm = vorschau.Multimesh;
-		flaeche.Visible = false;
+		flaeche.Visible = false; pfeil.Visible = false;
 		if (Werkzeug == null || Zeiger == null || Werkzeug == "x" || Werkzeug == "fx") { mm.VisibleInstanceCount = 0; return; }
 		var z = Zeiger.Value;
 		if (Werkzeug == "fundament" || Werkzeug == "kx")
@@ -256,6 +263,13 @@ public partial class Bedienung : Node3D
 		else
 		{
 			int s = Daten.K[Werkzeug].S;
+			if (s > 1 && Werkzeug != "zentrale")
+			{
+				var o = Sim.OutTile(Werkzeug, z.x, z.y, Rot);
+				pfeil.Visible = true;
+				// Prisma liegt flach, Spitze zeigt in Ausgangsrichtung
+				pfeil.Transform = new Transform3D(new Basis(Vector3.Up, -Rot * Mathf.Pi / 2), new Vector3(o.x + .5f, YL(sim.W.Lv(z.x, z.y)) + .3f, o.y + .5f));
+			}
 			liste.Add((new Transform3D(new Basis(Vector3.Up, -Rot * Mathf.Pi / 2), new Vector3(z.x + s / 2f, YL(sim.W.Lv(z.x, z.y)), z.y + s / 2f)), sim.CanPlace(Werkzeug, z.x, z.y) && sim.Afford(Werkzeug), Netz(Werkzeug, z.x, z.y, Rot)));
 		}
 		var netz = spiel.Bauwerke.Netz(liste[0].netz);

@@ -136,7 +136,7 @@ public sealed partial class Sim
 	public void Fresh(NeuesSpiel opt = null)
 	{
 		opt ??= new NeuesSpiel();
-		G = new Stand(Daten.ItemId.Length) { frei = opt.frei, schw = opt.schw, seed = opt.seed };
+		G = new Stand(Daten.ItemId.Length) { frei = opt.frei, schw = opt.schw, seed = opt.seed, tut = opt.frei ? -1 : 0 };
 		foreach (var (i, n) in Daten.StartLager) G.stock[i] = n;
 		WeltNeu();
 		E.Clear(); Array.Clear(grid); nextId = 1; Array.Clear(W.F);

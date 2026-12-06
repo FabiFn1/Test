@@ -271,6 +271,8 @@ public partial class Spiel : Node3D
 		if (args.Contains("--nah")) Kamera.Setze(Kamera.Ziel, 18);
 		if (Ich.An) { Ich.Gieren = args.Contains("--zurueck") ? Mathf.Pi : 0; Ich.Neigen = -.08f; }
 		if (args.Contains("--nacht")) Sim.G.t = 1440 * .45;
+		var wz = args.FirstOrDefault(a => a.StartsWith("--werkzeug="));
+		if (wz != null) { var z0 = Sim.Zentrale; Bedienung.WerkzeugSetzen(wz.Substring(11)); Bedienung.Zeiger = (z0.x - 4, z0.y + 8); Kamera.Setze(new Vector3(z0.x - 3, 0, z0.y + 9), 16); }
 		if (args.Contains("--abend")) Sim.G.t = 1440 * .18;
 		for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 		GetViewport().GetTexture().GetImage().SavePng("user://bild" + (args.Contains("--fern") ? "_fern" : args.Contains("--nah") ? "_nah" : "") + ".png");
