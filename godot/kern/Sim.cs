@@ -165,7 +165,7 @@ public sealed partial class Sim
 		return r == 0 ? (x + s, y + m, 0) : r == 1 ? (x + s - 1 - m, y + s, 1) : r == 2 ? (x - 1, y + s - 1 - m, 2) : (x + m, y - 1, 3);
 	}
 
-	bool Feeds(Ent e, int x, int y, int d)
+	public bool Feeds(Ent e, int x, int y, int d)
 	{
 		if (e == null) return false;
 		if (IsBelt(e)) return e.r == d && e.x + DX[d] == x && e.y + DY[d] == y;
@@ -393,6 +393,7 @@ public sealed partial class Sim
 
 	// ---------- Takt ----------
 	double rest, pwT, trick, rateT;
+	public double Rest => rest;
 	readonly List<double[]> rateH = new();
 	public const double Hz = 30, Schritt = 1 / Hz;
 

@@ -1,6 +1,7 @@
 // Prüft die Godot-Fassung gegen die Prüfwerte der JavaScript-Simulation (daten/pruefwerte.json, erzeugt von scripts/godot-daten.js).
 // Aufruf: godot --headless --path godot -- --pruefung
 using System;
+using System.Linq;
 using Godot;
 
 namespace Schichtwerk;
@@ -56,6 +57,28 @@ public static class Pruefung
 		var sto = nm["stock"].AsGodotDictionary();
 		foreach (var key in sto.Keys) Pruefe("Lager " + key, Math.Round(sim.G.stock[Daten.Item[(string)key]], 6), Math.Round((double)sto[key], 6));
 		Pruefe("Simulationsschritte", sim.schritte, (int)nm["schritte"]);
+		// Bauen und Abreißen mit Bezahlung (wie tests/sim.test.ts)
+		int ep = Daten.Item["eisenplatte"];
+		sim.G.stock[ep] = 100;
+		var zen = sim.Zentrale; int bx = zen.x - 6, by = zen.y + 10;
+		bool gebaut = sim.Place("band", bx, by, 0, true);
+		double nachBau = sim.G.stock[ep];
+		sim.Remove(sim.At(bx, by));
+		Pruefe("Band gebaut", gebaut, true);
+		Pruefe("Band kostet 1 Eisenplatte", nachBau, 99.0);
+		Pruefe("Abriss gibt sie zurück", sim.G.stock[ep], 100.0);
+		// Speichern und Laden
+		for (int i = 0; i < 600; i++) sim.Takt(1.0 / 60);
+		string stand = sim.Speichern();
+		int vorher = sim.E.Count; double lagerVorher = sim.G.stock[ep], gesamtVorher = sim.G.total[ep];
+		int teileVorher = sim.belts.Sum(b => b.it.Count);
+		var sim2 = new Sim(); sim2.Laden(stand);
+		Pruefe("Bauwerke nach dem Laden", sim2.E.Count, vorher);
+		Pruefe("Lager nach dem Laden", sim2.G.stock[ep], lagerVorher);
+		Pruefe("Geliefert nach dem Laden", sim2.G.total[ep], gesamtVorher);
+		Pruefe("Teile auf den Bändern nach dem Laden", sim2.belts.Sum(b => b.it.Count), teileVorher);
+		for (int i = 0; i < 1800; i++) sim2.Takt(1.0 / 60);
+		Pruefe("Geladener Stand läuft weiter", sim2.G.total[ep] > gesamtVorher, true);
 		GD.Print(fehler == 0 ? "Ergebnis: alles gleich" : $"Ergebnis: {fehler} Abweichungen");
 		return fehler;
 	}
