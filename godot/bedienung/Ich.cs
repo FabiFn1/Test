@@ -75,9 +75,9 @@ public partial class Ich : Node3D
 			if (k.Keycode == Key.Alt) { Input.MouseMode = Gefangen ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured; GetViewport().SetInputAsHandled(); }
 			else if (k.Keycode == Key.Space && amBoden) { Vy = 2.9f; amBoden = false; GetViewport().SetInputAsHandled(); }
 		}
-		else if (ev is InputEventMouseButton mb && mb.Pressed && !Gefangen && mb.ButtonIndex == MouseButton.Left)
+		// Klick ins Bild fängt den Zeiger wieder – nicht, solange ein Fenster (Maschine, Menü, Leitwarte, Technik) offen ist
+		else if (ev is InputEventMouseButton mb && mb.Pressed && !Gefangen && mb.ButtonIndex == MouseButton.Left && !spiel.Kamera.Gesperrt && spiel.Bedienung.Auswahl == null)
 		{
-			// Klick ins Bild fängt den Zeiger wieder
 			Input.MouseMode = Input.MouseModeEnum.Captured; GetViewport().SetInputAsHandled();
 		}
 	}

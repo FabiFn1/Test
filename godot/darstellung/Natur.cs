@@ -146,9 +146,9 @@ void fragment() {
 			var mi = new MultiMeshInstance3D { Multimesh = mm, VisibilityRangeBegin = von, VisibilityRangeEnd = bis, CastShadow = schatten ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
 			AddChild(mi); kacheln[k].Add(mi);
 		}
-		const float NAH = 230;
-		if (L.TryGetValue("nadel", out var na)) { Gruppe("nadel", nadel, na, 0, NAH); Gruppe("stamm", stamm, L["stamm"], 0, NAH); Gruppe("fern", fernNadel, na.ConvertAll(t => new Transform3D(t.Basis, t.Origin - new Vector3(0, .3f * t.Basis.Scale.Y, 0))), NAH, 0, false); }
-		if (L.TryGetValue("laub", out var la)) { Gruppe("laub", laub, la, 0, NAH); Gruppe("laubS", laubS, L["laubS"], 0, NAH); Gruppe("fernL", fernLaub, la.ConvertAll(t => new Transform3D(t.Basis, t.Origin + new Vector3(0, 2.5f * t.Basis.Scale.Y, 0))), NAH, 0, false); }
-		if (L.TryGetValue("busch", out var bu)) Gruppe("busch", busch, bu, 0, 120, false);
+		const float NAH = 100; // danach Kegel/Kugeln – spart in der Ich-Perspektive Millionen Dreiecke
+		if (L.TryGetValue("nadel", out var na)) { Gruppe("nadel", nadel, na, 0, NAH); Gruppe("stamm", stamm, L["stamm"], 0, NAH, false); Gruppe("fern", fernNadel, na.ConvertAll(t => new Transform3D(t.Basis, t.Origin - new Vector3(0, .3f * t.Basis.Scale.Y, 0))), NAH, 0, false); }
+		if (L.TryGetValue("laub", out var la)) { Gruppe("laub", laub, la, 0, NAH); Gruppe("laubS", laubS, L["laubS"], 0, NAH, false); Gruppe("fernL", fernLaub, la.ConvertAll(t => new Transform3D(t.Basis, t.Origin + new Vector3(0, 2.5f * t.Basis.Scale.Y, 0))), NAH, 0, false); }
+		if (L.TryGetValue("busch", out var bu)) Gruppe("busch", busch, bu, 0, 70, false);
 	}
 }

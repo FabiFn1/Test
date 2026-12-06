@@ -56,7 +56,8 @@ public partial class Bedienung : Node3D
 	public void AuswahlSetzen(Ent e)
 	{
 		Auswahl = e; Geaendert?.Invoke();
-		if (e != null && IchAktiv && spiel.Ich.Gefangen) Input.MouseMode = Input.MouseModeEnum.Visible;
+		if (e != null && IchAktiv && spiel.Ich.Gefangen) { Input.MouseMode = Input.MouseModeEnum.Visible; GetViewport().SetInputAsHandled(); }
+		else if (e == null && IchAktiv && !spiel.Kamera.Gesperrt) Input.MouseMode = Input.MouseModeEnum.Captured;
 	}
 
 	// ---------- Zeigen: Strahl von der Kamera bis zum Gelände (wie pick() im Original) ----------

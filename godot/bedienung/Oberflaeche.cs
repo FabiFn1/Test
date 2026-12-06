@@ -198,7 +198,7 @@ public partial class Oberflaeche : CanvasLayer
 		kreuz.Visible = ich && gef;
 		ichHilfe.Visible = ich && !menue.Visible;
 		if (ich) ichHilfe.Text = gef ? "P: Draufsicht · Alt: Mauszeiger · Umschalt: rennen · Leertaste: springen · Mausrad/R: drehen · Rechtsklick: Werkzeug weg" : "Mauszeiger frei – Klick ins Bild zum Umsehen · P: Draufsicht";
-		if (leistung.Visible) leistung.Text = $"{Engine.GetFramesPerSecond()} FPS · Hauptstrang {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0} ms · Simulation {spiel.SimMs:0.0} ms · {sim.E.Count:N0} Bauwerke · {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} Zeichenaufrufe";
+		if (leistung.Visible) leistung.Text = $"{Engine.GetFramesPerSecond()} FPS · Bild {1000.0 / Math.Max(1, Engine.GetFramesPerSecond()):0.0} ms · Spiellogik {spiel.Zeiten.Values.Sum():0.0} ms · Simulation {spiel.SimMs:0.0} ms · {sim.E.Count:N0} Bauwerke · {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} Zeichenaufrufe · {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1e6:0.0} Mio. Dreiecke\n" + string.Join(" · ", spiel.Zeiten.OrderByDescending(z => z.Value).Take(6).Select(z => $"{z.Key} {z.Value:0.0}"));
 		takt += delta;
 		if (takt < .25) return;
 		takt = 0;

@@ -2,6 +2,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Collections.Generic;
 using Godot;
 
 namespace Schichtwerk;
@@ -96,6 +97,8 @@ public partial class Spiel : Node3D
 		}
 		else if (!args.Contains("--messen") && !args.Contains("--oben")) Ich.Einschalten(new Vector3(z.x + 3, 0, z.y + 8.5f));
 		if (args.Contains("--bild")) BildFuerPruefung(args);
+		if (!args.Contains("--bild")) { var vw = new Vorwaermen(); AddChild(vw); vw.Starte(this); }
+		if (args.Contains("--zeiten")) GetTree().CreateTimer(12).Timeout += () => { GD.Print("ZEITEN ", RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1e6, " Mio. Dreiecke, ", RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame), " Aufrufe", " | ", string.Join(" · ", Zeiten.OrderByDescending(q => q.Value).Select(q => $"{q.Key} {q.Value:0.00}"))); GetTree().Quit(); };
 		if (args.Contains("--messen")) { DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); var m = new Messung(); AddChild(m); m.Starte(this); }
 	}
 
@@ -142,29 +145,51 @@ public partial class Spiel : Node3D
 		Nacht = 1 - tagH;
 	}
 
+	// Zeitmessung je Abschnitt (F3 zeigt die teuersten)
+	readonly System.Diagnostics.Stopwatch uhr = new();
+	public readonly Dictionary<string, double> Zeiten = new();
+	void Uhr(string name)
+	{
+		double ms = uhr.Elapsed.TotalMilliseconds; uhr.Restart();
+		Zeiten[name] = Zeiten.GetValueOrDefault(name) * .9 + ms * .1;
+	}
+
 	public override void _Process(double delta)
 	{
 		if (Sim == null) return;
 		double dt = Math.Min(delta, .1);
+		uhr.Restart();
 		zeit += dt;
 		WarteSim();
+		Uhr("WarteSim");
 		simDt += dt;
 		Gelaende.Aktualisieren();
+		Uhr("Gelaende.Aktualisieren");
 		foreach (int k in Sim.KachelnNatur) Natur.Neu.Add(k); Sim.KachelnNatur.Clear();
 		Natur.Aktualisieren();
+		Uhr("Natur.Aktualisieren");
 		Bauwerke.Aktualisieren();
+		Uhr("Bauwerke.Aktualisieren");
 		Bauwerke.Leitungen();
+		Uhr("Bauwerke.Leitungen");
 		Tageszeit();
+		Uhr("Tageszeit");
 		bool ich = Ich.An;
 		var mitte = ich ? new Vector3(Ich.X, 0, Ich.Z) : Kamera.Ziel;
 		float weite = ich ? 90 : Math.Max(40, Kamera.Abstand * 1.6f);
 		Bauwerke.Drehen(zeit, mitte, Math.Min(weite, ich ? 50 : 120));
+		Uhr("Bauwerke.Drehen");
 		Bauwerke.TeileZeichnen(mitte, !ich && Kamera.Abstand > 200 ? weite * 1.2f : weite, Sim.Rest);
+		Uhr("Bauwerke.TeileZeichnen");
 		// Arbeiter: in der Ich-Perspektive in Menschengröße (ein Feld ≈ 2 m)
 		Bauwerke.ArbeiterZeichnen(ich ? 2f : 1.3f);
+		Uhr("Bauwerke.ArbeiterZeichnen");
 		Gras.Sichtbar(ich || Kamera.Abstand < 22, mitte);
+		Uhr("Gras.Sichtbar");
 		Atmosphaere.Takt(dt, Nacht, ich ? Ich.Cam.GlobalPosition : Kamera.GlobalPosition, umgebung.Environment, himmel, sonne);
+		Uhr("Atmosphaere.Takt");
 		Symbole.Schilder(mitte, ich ? 22 : Kamera.Abstand < 90 ? Kamera.Abstand * .7f : 0);
+		Uhr("Symbole.Schilder");
 		if (Titel != null) { Kamera.GierenSoll += (float)dt * .045f; Sim.G.speed = Sim.G.speed; }
 		else { autoT += delta; if (autoT > 60) { autoT = 0; Speichern(); } }
 		// Schatten passen sich dem Zoom an: nah fein, fern nur bis zu einer begrenzten Weite (spart in der Fernansicht viel)
@@ -172,12 +197,14 @@ public partial class Spiel : Node3D
 		if (ich)
 		{
 			// Augenhöhe: Schatten fein in der Nähe, nicht bis zum Horizont
-			sonne.DirectionalShadowMaxDistance = SchattenStufe == "hoch" ? 110 : 60;
+			sonne.DirectionalShadowMaxDistance = SchattenStufe == "hoch" ? 80 : 45;
 			sonne.DirectionalShadowMode = SchattenStufe == "hoch" ? DirectionalLight3D.ShadowMode.Parallel4Splits : DirectionalLight3D.ShadowMode.Parallel2Splits;
+			sonne.DirectionalShadowSplit1 = .12f; sonne.DirectionalShadowSplit2 = .3f; sonne.DirectionalShadowSplit3 = .6f;
 		}
 		else
 		{
 			sonne.DirectionalShadowMaxDistance = Math.Clamp(Kamera.Abstand * (SchattenStufe == "hoch" ? 2.2f : 1.4f), 40, SchattenStufe == "hoch" ? 320 : 180);
+			sonne.DirectionalShadowSplit1 = .1f; sonne.DirectionalShadowSplit2 = .2f; sonne.DirectionalShadowSplit3 = .5f;
 			sonne.DirectionalShadowMode = Kamera.Abstand > 220 || SchattenStufe == "niedrig" ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
 		}
 	}
