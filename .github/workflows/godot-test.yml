@@ -10,6 +10,7 @@ on:
 jobs:
   windows:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     container:
       image: barichello/godot-ci:mono-4.4.1
     steps:
@@ -22,9 +23,9 @@ jobs:
         run: |
           cd godot
           godot --headless --import || true
-          dotnet build Schichtwerk.csproj -c Release
+          dotnet build Schichtwerk.csproj
       - name: Prüfung gegen die JavaScript-Simulation
-        run: cd godot && godot --headless --path . -- --pruefung
+        run: cd godot && timeout 600 godot --headless --path . --quit-after 20000 -- --pruefung
       - name: Windows-Export
         run: |
           mkdir -p godot/build
