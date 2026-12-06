@@ -20,6 +20,8 @@ public partial class Bauwerke : Node3D
 	static readonly Color C1 = new Color(0x2f5e94ff), C2 = new Color(0xe0a81fff), C3 = new Color(0xc23a2aff);
 	// Laufende Teile
 	readonly Dictionary<string, MultiMesh> teileMM = new();
+	/// <summary>Netze der Teile-Formen (für die Symbole)</summary>
+	public Dictionary<string, Mesh> Formen => teileMM.ToDictionary(q => q.Key, q => q.Value.Mesh);
 	readonly Dictionary<string, float[]> teilePuffer = new();
 	readonly Dictionary<string, int> teileZahl = new();
 	string[] form;

@@ -77,7 +77,8 @@ public partial class Oberflaeche : CanvasLayer
 		unten.GrowHorizontal = Control.GrowDirection.Both; unten.GrowVertical = Control.GrowDirection.Begin;
 		unten.Position = new Vector2(0, -12);
 		wurzel.AddChild(unten);
-		leiste = new HBoxContainer(); unten.AddChild(leiste);
+		leiste = new HBoxContainer(); leiste.AddThemeConstantOverride("separation", 3); unten.AddChild(leiste);
+		leiste.Theme = new Theme { DefaultFontSize = 14 };
 
 		// Rechts: Maschinenfenster
 		insp = Tafel(wurzel, Control.LayoutPreset.TopRight, new Vector2(-292, 420), 280);
@@ -208,15 +209,16 @@ public partial class Oberflaeche : CanvasLayer
 		personal.Text = $"Personal  {sim.Arb.Count(w => w.job == 0)} frei / {sim.G.arb}";
 		// Lager: was vorrätig ist, mit Liefermenge je Minute
 		var zeilen = Enumerable.Range(0, Daten.ItemId.Length).Where(i => sim.G.stock[i] >= 1 || sim.rateShow[i] > 0).OrderByDescending(i => sim.rateShow[i]).ThenByDescending(i => sim.G.stock[i]).Take(14).ToList();
-		while (lager.GetChildCount() < zeilen.Count) { var h = new HBoxContainer(); h.AddChild(new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); h.AddChild(new Label { Modulate = OK }); h.AddChild(new Label()); lager.AddChild(h); }
+		while (lager.GetChildCount() < zeilen.Count) { var h = new HBoxContainer(); h.AddChild(new TextureRect { CustomMinimumSize = new Vector2(22, 22), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered }); h.AddChild(new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); h.AddChild(new Label { Modulate = OK }); h.AddChild(new Label()); lager.AddChild(h); }
 		for (int i = 0; i < lager.GetChildCount(); i++)
 		{
 			var h = (HBoxContainer)lager.GetChild(i); h.Visible = i < zeilen.Count;
 			if (!h.Visible) continue;
 			int k = zeilen[i];
-			((Label)h.GetChild(0)).Text = Daten.ItemName[k];
-			((Label)h.GetChild(1)).Text = sim.rateShow[k] > 0 ? $"+{Zahl(sim.rateShow[k])}/min " : "";
-			((Label)h.GetChild(2)).Text = Zahl(sim.G.stock[k]);
+			((TextureRect)h.GetChild(0)).Texture = Symbole.Bild?[k];
+			((Label)h.GetChild(1)).Text = Daten.ItemName[k];
+			((Label)h.GetChild(2)).Text = sim.rateShow[k] > 0 ? $"+{Zahl(sim.rateShow[k])}/min " : "";
+			((Label)h.GetChild(3)).Text = Zahl(sim.G.stock[k]);
 		}
 		// Meilenstein
 		int ms = sim.G.ms;
@@ -279,19 +281,20 @@ public partial class Oberflaeche : CanvasLayer
 		for (int i = 0; i < slots.Count; i++)
 		{
 			string k = slots[i]; var d = Daten.K[k];
-			var b = Knopf((i == 9 ? "0" : (i + 1).ToString()) + "  " + d.Name, () => bed.WerkzeugSetzen(bed.Werkzeug == k ? null : k), d.Name + "\n" + sim.KostenText(k) + "\n\n" + d.Info);
+			var b = Knopf((i == 9 ? "0" : (i + 1).ToString()) + " " + d.Name, () => bed.WerkzeugSetzen(bed.Werkzeug == k ? null : k), d.Name + "\n" + sim.KostenText(k) + "\n\n" + d.Info);
 			b.ToggleMode = true; b.ButtonPressed = bed.Werkzeug == k;
 			leiste.AddChild(b);
 		}
 		if (av.Count > 10)
 		{
-			var alle = Knopf("Tab  Alle Bauwerke", AlleZeigen, "Alle freigeschalteten Bauwerke");
+			var alle = Knopf("Tab  Alle", AlleZeigen, "Alle freigeschalteten Bauwerke");
 			alle.ToggleMode = true; alle.ButtonPressed = bed.Werkzeug != null && !slots.Contains(bed.Werkzeug) && Daten.K.ContainsKey(bed.Werkzeug) && bed.Werkzeug != "x" && bed.Werkzeug != "fx";
 			leiste.AddChild(alle);
 		}
-		var x = Knopf("X  Abriss", () => bed.WerkzeugSetzen(bed.Werkzeug == "x" ? null : "x"), "Abreißen: klicken oder ziehen. Das Material kommt zurück.");
+		var x = Knopf("X Abriss", () => bed.WerkzeugSetzen(bed.Werkzeug == "x" ? null : "x"), "Abreißen: klicken oder ziehen. Das Material kommt zurück.");
 		x.ToggleMode = true; x.ButtonPressed = bed.Werkzeug == "x"; leiste.AddChild(x);
-		var fx = Knopf("Fundament weg", () => bed.WerkzeugSetzen(bed.Werkzeug == "fx" ? null : "fx"), Daten.K["fx"].Info);
+		if (!slots.Contains("fundament")) return;
+		var fx = Knopf("Fund. weg", () => bed.WerkzeugSetzen(bed.Werkzeug == "fx" ? null : "fx"), "Fundament abreißen: " + Daten.K["fx"].Info);
 		fx.ToggleMode = true; fx.ButtonPressed = bed.Werkzeug == "fx"; leiste.AddChild(fx);
 	}
 

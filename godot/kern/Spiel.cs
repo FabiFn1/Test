@@ -17,6 +17,7 @@ public partial class Spiel : Node3D
 	public Ich Ich;
 	public Gras Gras;
 	public Klang Klang;
+	public Symbole Symbole;
 	public Oberflaeche Oberflaeche;
 	double autoT;
 	public int Platz = 1;
@@ -73,6 +74,7 @@ public partial class Spiel : Node3D
 		Gelaende = new Gelaende(); AddChild(Gelaende); Gelaende.Starte(Sim); Gelaende.Aktualisieren(true);
 		Bauwerke = new Bauwerke(); AddChild(Bauwerke); Bauwerke.Starte(Sim);
 		Natur = new Natur(); AddChild(Natur); Natur.Starte(Sim);
+		Symbole = new Symbole(); AddChild(Symbole); Symbole.Starte(this, Bauwerke.Formen);
 		var z = Sim.Zentrale;
 		Kamera = new Kamera { Hoehe = Sim.W.Lv }; AddChild(Kamera);
 		Kamera.Setze(new Vector3(z.x - 3, 0, z.y + 3), 44);
@@ -156,7 +158,8 @@ public partial class Spiel : Node3D
 		Bauwerke.TeileZeichnen(mitte, !ich && Kamera.Abstand > 200 ? weite * 1.2f : weite, Sim.Rest);
 		// Arbeiter: in der Ich-Perspektive in Menschengröße (ein Feld ≈ 2 m)
 		Bauwerke.ArbeiterZeichnen(ich ? 2f : 1.3f);
-		Gras.Sichtbar(ich || Kamera.Abstand < 60, mitte);
+		Gras.Sichtbar(ich || Kamera.Abstand < 22, mitte);
+		Symbole.Schilder(mitte, ich ? 22 : Kamera.Abstand < 90 ? Kamera.Abstand * .7f : 0);
 		if (Titel != null) { Kamera.GierenSoll += (float)dt * .045f; Sim.G.speed = Sim.G.speed; }
 		else { autoT += delta; if (autoT > 60) { autoT = 0; Speichern(); } }
 		// Schatten passen sich dem Zoom an: nah fein, fern nur bis zu einer begrenzten Weite (spart in der Fernansicht viel)

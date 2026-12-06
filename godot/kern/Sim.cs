@@ -246,7 +246,8 @@ public sealed partial class Sim
 				double ax = A.x + A.def.S / 2.0, ay = A.y + A.def.S / 2.0, bx = B.x + B.def.S / 2.0, by = B.y + B.def.S / 2.0;
 				bool gm = A.k == "grossmast" && B.k == "grossmast";
 				double rn = gm ? 24 : A.k == "zentrale" || B.k == "zentrale" ? 12 : 9.5;
-				if (Math.Sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by)) <= rn) { par[Find(A.id)] = Find(B.id); links.Add((A, B)); }
+				// Nur Verbindungen zeichnen, die zwei bisher getrennte Netzteile zusammenschließen (sonst entsteht ein Spinnennetz)
+				if (Math.Sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by)) <= rn) { int fa = Find(A.id), fb = Find(B.id); if (fa != fb) { par[fa] = fb; links.Add((A, B)); } }
 			}
 		var m = new Dictionary<int, Netz>();
 		foreach (var n in nodes) { int r = Find(n.id); if (!m.ContainsKey(r)) m[r] = new Netz(); n.net = m[r]; }
