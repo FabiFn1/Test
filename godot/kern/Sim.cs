@@ -1,0 +1,606 @@
+// Simulation: Zustand, Bauwerke, Strom, Transport und Maschinen – übertragen aus src/sim/12-zustand.js und 52-takt.js.
+// Materialien sind Nummern (Daten.Item), sonst folgen Namen und Abläufe der JavaScript-Fassung, damit beide gleich spielen.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using static Schichtwerk.Welt;
+
+namespace Schichtwerk;
+
+public sealed class Teil { public double t; public int k; public Teil(double t, int k) { this.t = t; this.k = k; } }
+public sealed class Weiche { public int k, d; public double t, v; }
+public sealed class Netz { public double gen, dem, sat = 1; }
+public sealed class Kennzahl { public double r, w, d, g, b; }
+public sealed class Flug { public double t, dur; public List<int> l; public bool rein; }
+public sealed class Zugfahrt { public double t; public string s; public List<int> l; }
+public sealed class Wartungsjob { public int id; public double t, dur; }
+
+public sealed class Ent
+{
+	public int id, x, y, r, z;
+	public string k;
+	public Bauwerk def;
+	// Band
+	public List<Teil> it;
+	public int cv, sl, sch, fl;
+	// Verteiler, Sortierer, Kreuzung
+	public List<Weiche> buf;
+	public List<Weiche>[] lanes;
+	public int nx, f = -1;
+	public bool zuG, zuR, zuL;
+	public string prio;
+	// Greifarm
+	public double t, gt = 1;
+	public int h = -1;
+	// Maschine
+	public int[] inv;
+	public List<int> outq;
+	public double prog, burn, oc = 1, hp = 1, lm = 1, idle, scan;
+	public string st = "wait", rez;
+	public int ore = -1, oreN, mi, tier, rej, link;
+	public double pur = 1;
+	public bool kaputt, off, repW, auto;
+	public int job;            // Reparatur zugeteilt: −1 Mitarbeiter, >0 Wartungsstation
+	public Kennzahl s;
+	public Netz net;
+	public double bau, bau0, unr;
+	public double? launch;
+	public Flug fly;
+	public Zugfahrt zug;
+	public List<Wartungsjob> jobs;
+	public object pfadCache; public int pfadV = -1;
+
+	public bool Maschine => inv != null;
+	public int Gesamt() { int n = 0; if (inv != null) foreach (var q in inv) n += q; return n; }
+}
+
+/// <summary>Spielstand (G in der JavaScript-Fassung)</summary>
+public sealed class Stand
+{
+	public double[] stock, total, del, entn;
+	public int ms, arb = 3, rockets, seed;
+	public double cr = 500, speed = 1, t, lost, ausf;
+	public bool frei, won2;
+	public string schw;
+	public List<int> carve = new();
+	public double getragen, versand, geliefert, zuege;
+
+	public Stand(int n) { stock = new double[n]; total = new double[n]; del = new double[n]; entn = new double[n]; }
+}
+
+public sealed partial class Sim
+{
+	public readonly Welt W = new();
+	public Stand G;
+	public int nextId = 1;
+	public readonly Dictionary<int, Ent> E = new();
+	public readonly int[] grid = new int[N * N];
+	public List<Ent> belts = new(), machines = new(), splits = new(), nodes = new();
+	public Dictionary<string, List<Ent>> byKind = new();
+	public bool dirtyB = true, dirtyK = true, dirtyP = true, dirtyF = true;
+	public List<Netz> nets = new();
+	public List<(Ent a, Ent b)> links = new();
+	public readonly double[] rate;
+	public double[] rateShow;
+	public int schritte;
+	public readonly Random Zufall = new();
+	/// <summary>Meldungen an die Oberfläche (Hinweise, Geräusche)</summary>
+	public readonly List<(string art, string text)> Meldungen = new();
+	public int Version; // steigt bei jeder Änderung der Bauwerksliste (für Darstellung und Wegsuche)
+
+	readonly int nItems;
+	readonly double GAP;
+	/// <summary>Schwierigkeit: leicht halbiert, schwer erhöht die Mengen der Meilensteine</summary>
+	public double MsFaktor = 1;
+
+	public Sim()
+	{
+		nItems = Daten.ItemId.Length;
+		GAP = Daten.Gap;
+		rate = new double[nItems];
+		rateShow = new double[nItems];
+	}
+
+	public void Toast(string s) => Meldungen.Add(("toast", s));
+	public void Sfx(string s) => Meldungen.Add(("sfx", s));
+	static int I(string name) => Daten.Item[name];
+
+	// ---------- Bauwerke ----------
+	public IEnumerable<(int x, int y)> Foot(string k, int x, int y)
+	{
+		int s = Daten.K[k].S;
+		for (int j = 0; j < s; j++) for (int i = 0; i < s; i++) yield return (x + i, y + j);
+	}
+
+	public Ent At(int x, int y) => x < 0 || y < 0 || x >= N || y >= N ? null : E.GetValueOrDefault(grid[y * N + x]);
+	public static bool IsBelt(Ent e) => e != null && e.def.Band;
+
+	public Ent Add(string k, int x, int y, int r, int id = 0)
+	{
+		var d = Daten.K[k];
+		var e = new Ent { id = id > 0 ? id : nextId++, k = k, def = d, x = x, y = y, r = r, z = W.Lv(x, y) };
+		if (d.Band) { e.it = new(); e.cv = 0; }
+		else if (k == "verteiler" || k == "sortierer") e.buf = new();
+		else if (k == "greifer" || k == "langgreifer") e.t = 0;
+		else if (k == "kreuzung") e.lanes = new[] { new List<Weiche>(), new List<Weiche>() };
+		else if (d.S > 1 && k != "zentrale") { e.inv = new int[nItems]; e.outq = new(); e.st = "wait"; }
+		foreach (var (a, b) in Foot(k, x, y)) grid[b * N + a] = e.id;
+		E[e.id] = e;
+		dirtyB = dirtyK = dirtyP = true;
+		if (k == "bohrer" || k == "schnellbohrer" || k == "oelpumpe") OreInfo(e);
+		return e;
+	}
+
+	public void Del(Ent e)
+	{
+		foreach (var (a, b) in Foot(e.k, e.x, e.y)) grid[b * N + a] = 0;
+		E.Remove(e.id);
+		dirtyB = dirtyK = dirtyP = true;
+	}
+
+	public void Relist()
+	{
+		belts = new(); machines = new(); splits = new(); nodes = new(); byKind = new();
+		foreach (var e in E.Values)
+		{
+			if (!byKind.TryGetValue(e.k, out var l)) byKind[e.k] = l = new();
+			l.Add(e);
+			if (e.def.Band) belts.Add(e);
+			else if (e.k is "verteiler" or "kreuzung" or "sortierer" or "greifer" or "langgreifer") splits.Add(e);
+			else if (e.k is "mast" or "grossmast" or "zentrale") nodes.Add(e);
+			if (e.inv != null) machines.Add(e);
+		}
+		Shapes();
+		Wire();
+		Version++;
+	}
+
+	public List<Ent> Art(string k) => byKind.TryGetValue(k, out var l) ? l : new List<Ent>();
+	public Ent Zentrale => nodes.FirstOrDefault(n => n.k == "zentrale");
+
+	public (int x, int y, int d) OutTile(Ent e) => OutTile(e.k, e.x, e.y, e.r);
+	public static (int x, int y, int d) OutTile(string k, int x, int y, int r)
+	{
+		int s = Daten.K[k].S, m = (s - 1) >> 1;
+		return r == 0 ? (x + s, y + m, 0) : r == 1 ? (x + s - 1 - m, y + s, 1) : r == 2 ? (x - 1, y + s - 1 - m, 2) : (x + m, y - 1, 3);
+	}
+
+	bool Feeds(Ent e, int x, int y, int d)
+	{
+		if (e == null) return false;
+		if (IsBelt(e)) return e.r == d && e.x + DX[d] == x && e.y + DY[d] == y;
+		if (e.k is "verteiler" or "kreuzung" or "sortierer") return true;
+		if (e.outq != null && e.def.Gen == 0) { var o = OutTile(e); return o.x == x && o.y == y && o.d == d; }
+		return false;
+	}
+
+	void Shapes()
+	{
+		foreach (var b in belts)
+		{
+			int d = b.r, back = (d + 2) % 4;
+			int lf = W.Lv(b.x + DX[d], b.y + DY[d]), lb = W.Lv(b.x + DX[back], b.y + DY[back]);
+			b.sl = lf == b.z + 1 ? 1 : lb == b.z + 1 ? -1 : 0;
+			if (b.sl != 0) { b.cv = 0; continue; }
+			bool bk = Feeds(At(b.x + DX[back], b.y + DY[back]), b.x, b.y, d);
+			int l = (d + 1) % 4, rr = (d + 3) % 4;
+			bool fl = Feeds(At(b.x + DX[l], b.y + DY[l]), b.x, b.y, (l + 2) % 4), fr = Feeds(At(b.x + DX[rr], b.y + DY[rr]), b.x, b.y, (rr + 2) % 4);
+			b.cv = bk ? 0 : (fl && !fr ? 1 : fr && !fl ? -1 : 0);
+		}
+	}
+
+	// ---------- Bohrer ----------
+	public List<(int x, int y)> ErzFeld(string k, int x, int y)
+	{
+		if (k == "oelpumpe") return Foot(k, x, y).ToList();
+		int s = Daten.K[k].S; var r = new List<(int, int)>();
+		for (int j = -1; j <= s; j++) for (int i = -1; i <= s; i++) { int a = x + i, b = y + j; if (a >= 0 && b >= 0 && a < N && b < N) r.Add((a, b)); }
+		return r;
+	}
+
+	public void OreInfo(Ent e)
+	{
+		bool pump = e.k == "oelpumpe";
+		var c = new Dictionary<int, int>(); double pu = 0;
+		foreach (var (a, b) in ErzFeld(e.k, e.x, e.y))
+		{
+			int i = b * N + a, o = W.Ore[i];
+			if (o != 0 && W.Amt[i] > 0 && (o == 7) == pump && W.F[i] == 0) { c[o] = c.GetValueOrDefault(o) + 1; pu += W.Pur[i]; }
+		}
+		int best = 0, n = 0;
+		foreach (var (o, z) in c.OrderBy(q => q.Key)) if (z > n) { n = z; best = o; }
+		e.ore = best;
+		e.oreN = pump && n > 0 ? 4 : Math.Min(4, n);
+		e.pur = n > 0 ? (pu / (c.ContainsKey(best) ? c.Values.Sum() : 1)) / 2 : 1;
+	}
+
+	// ---------- Strom ----------
+	bool RangeOK(Ent e, Ent n)
+	{
+		int r = n.k == "zentrale" ? 6 : n.k == "grossmast" ? 2 : 5, s = e.def.S, ns = n.def.S;
+		return e.x < n.x + ns + r && e.x + s > n.x - r && e.y < n.y + ns + r && e.y + s > n.y - r;
+	}
+
+	void Wire()
+	{
+		links.Clear();
+		var par = new Dictionary<int, int>();
+		foreach (var n in nodes) par[n.id] = n.id;
+		int Find(int a) { while (par[a] != a) a = par[a]; return a; }
+		for (int i = 0; i < nodes.Count; i++)
+			for (int j = i + 1; j < nodes.Count; j++)
+			{
+				var A = nodes[i]; var B = nodes[j];
+				double ax = A.x + A.def.S / 2.0, ay = A.y + A.def.S / 2.0, bx = B.x + B.def.S / 2.0, by = B.y + B.def.S / 2.0;
+				bool gm = A.k == "grossmast" && B.k == "grossmast";
+				double rn = gm ? 24 : A.k == "zentrale" || B.k == "zentrale" ? 12 : 9.5;
+				if (Math.Sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by)) <= rn) { par[Find(A.id)] = Find(B.id); links.Add((A, B)); }
+			}
+		var m = new Dictionary<int, Netz>();
+		foreach (var n in nodes) { int r = Find(n.id); if (!m.ContainsKey(r)) m[r] = new Netz(); n.net = m[r]; }
+		nets = m.Values.ToList();
+		foreach (var e in machines) { e.net = null; foreach (var n in nodes) if (RangeOK(e, n)) { e.net = n.net; break; } }
+		dirtyP = false;
+	}
+
+	void Power()
+	{
+		foreach (var n in nets) { n.gen = 0; n.dem = 0; }
+		foreach (var n in nodes) if (n.k == "zentrale") n.net.gen += Daten.K["zentrale"].Gen;
+		foreach (var e in machines)
+		{
+			if (e.net == null || e.bau > 0) continue;
+			var k = e.def;
+			if (k.Burn > 0) { if (e.burn > 0) e.net.gen += k.Gen; }
+			else if (e.k == "solar") e.net.gen += k.Gen;
+			else if (e.st != "wait" && e.st != "blocked") e.net.dem += k.P * e.oc * e.oc * Daten.Tier[e.tier].pw;
+		}
+		foreach (var n in nets) n.sat = n.dem > 0 ? Math.Min(1, n.gen / n.dem) : 1;
+	}
+
+	// ---------- Transport ----------
+	bool Ins(Ent b, int fromDir, int k)
+	{
+		if ((b.k == "leitung") != Daten.Fluessig[k]) return false;
+		var it = b.it;
+		if (fromDir == b.r || b.cv != 0)
+		{
+			if (it.Count > 0 && it[^1].t < GAP) return false;
+			it.Add(new Teil(0, k)); b.sch = 0; return true;
+		}
+		foreach (var q in it) if (Math.Abs(q.t - .5) < GAP) return false;
+		int i = 0; while (i < it.Count && it[i].t > .5) i++;
+		it.Insert(i, new Teil(.5, k)); b.sch = 0; return true;
+	}
+
+	double GV;
+	public bool Give(int x, int y, int d, int k, int h = int.MinValue)
+	{
+		var e = At(x, y);
+		if (e == null) return false;
+		if (IsBelt(e))
+		{
+			if (e.r == (d + 2) % 4) return false;
+			if (e.sl != 0 && d != e.r) return false;
+			if (h != int.MinValue && h != e.z + (e.sl < 0 && d == e.r ? 1 : 0)) return false;
+			return Ins(e, d, k);
+		}
+		if (h != int.MinValue && h != e.z) return false;
+		if (e.k is "verteiler" or "sortierer")
+		{
+			var l = e.buf;
+			if (l.Count >= 4 || (l.Count > 0 && l[^1].t < GAP)) return false;
+			l.Add(new Weiche { k = k, d = d, t = 0, v = GV > 0 ? GV : 1.6 }); e.sch = 0; return true;
+		}
+		if (e.k == "kreuzung")
+		{
+			var l = e.lanes[d % 2];
+			if (l.Count > 0 && l[^1].t < GAP) return false;
+			l.Add(new Weiche { k = k, d = d, t = 0, v = GV }); e.sch = 0; return true;
+		}
+		if (e.k == "zentrale") { Deliver(k); return true; }
+		if (e.inv != null) return Accept(e, k);
+		return false;
+	}
+
+	void Mine(Ent e)
+	{
+		int k = Daten.Item[ORES[e.ore]];
+		if (e.k == "oelpumpe") { e.outq.Add(k); return; }
+		var f = ErzFeld(e.k, e.x, e.y);
+		for (int q = 0; q < f.Count; q++)
+		{
+			e.mi = (e.mi + 1) % f.Count;
+			int i = f[e.mi].y * N + f[e.mi].x;
+			if (W.Ore[i] == e.ore && W.Amt[i] > 0 && W.F[i] == 0)
+			{
+				W.Amt[i]--; AmtGeaendert?.Invoke(i); W.PT[W.Pid[i]] = W.PT.GetValueOrDefault(W.Pid[i]) - 1;
+				e.outq.Add(k); Stats(e).g++;
+				if (W.Amt[i] == 0) { OreInfo(e); dirtyK = true; }
+				return;
+			}
+		}
+		OreInfo(e);
+	}
+	public Action<int> AmtGeaendert;
+
+	bool Accept(Ent e, int k)
+	{
+		if (e.bau > 0) return false;
+		switch (e.k)
+		{
+			case "lagerkiste": if (e.Gesamt() >= 200) return false; e.inv[k]++; return true;
+			case "traeger": if (e.Gesamt() >= 40) return false; e.inv[k]++; return true;
+			case "versand": if (e.f >= 0 || e.Gesamt() >= 60) return false; e.inv[k]++; return true;
+			case "bahnhof": if (e.link == 0 || e.Gesamt() >= 200) return false; e.inv[k]++; return true;
+			case "drohnenhafen": if (e.link == 0 || e.Gesamt() >= 40) return false; e.inv[k]++; return true;
+			case "raketensilo":
+				int rt = I("raketenteil");
+				if (k != rt || e.inv[rt] >= Daten.Silo || e.launch != null) return false;
+				e.inv[rt]++; return true;
+		}
+		if (e.def.Burn > 0)
+		{
+			int fu = I(e.def.Fuel ?? "kohle");
+			if (k != fu || e.inv[fu] >= 4) return false;
+			e.inv[fu]++; return true;
+		}
+		string bas = Daten.Basis(e.k);
+		if (!Daten.RezeptBauwerke.Contains(bas)) return false;
+		if (e.rez == null)
+		{
+			var c = Daten.Rez.Values.FirstOrDefault(r => r.B == bas && r.InMenge(k) > 0);
+			if (c == null) return false;
+			e.rez = c.Id;
+		}
+		var rz = Daten.Rez[e.rez];
+		int n = rz.InMenge(k);
+		if (n == 0) return false;
+		int cap = Math.Max(n * 3, 4);
+		if (e.inv[k] >= cap) return false;
+		e.inv[k]++; return true;
+	}
+
+	public void Deliver(int k)
+	{
+		if (k == I("ausschuss")) { G.cr += 1; return; }
+		if (G.entn[k] > 0) { G.entn[k]--; G.stock[k]++; return; }
+		G.cr += (Daten.Val[k] > 0 ? Daten.Val[k] : .5) * .1;
+		G.stock[k]++; G.total[k]++; rate[k]++;
+		if (G.ms < Daten.MS.Length && Daten.MS[G.ms].Need.Any(q => q.item == k)) G.del[k]++;
+		CheckMS();
+	}
+
+	public int Need(int ms, int item)
+	{
+		foreach (var q in Daten.MS[ms].Need) if (q.item == item) return Math.Max(1, (int)JsRound(q.n * MsFaktor));
+		return 0;
+	}
+
+	void CheckMS()
+	{
+		if (G.ms >= Daten.MS.Length) return;
+		var m = Daten.MS[G.ms];
+		foreach (var q in m.Need) if (G.del[q.item] < Need(G.ms, q.item)) return;
+		G.ms++; Array.Clear(G.del);
+		double pr = 150 + 50 * G.ms; G.cr += pr;
+		Toast("Meilenstein geschafft: " + m.Name + " · Prämie " + pr + " Cr" + (m.Neu.Length > 0 ? " · Neu: " + string.Join(", ", m.Neu.Select(u => Daten.K[u].Name)) : ""));
+		Meldungen.Add(("meilenstein", m.Name));
+		if (G.ms >= Daten.MS.Length && !G.won2) { G.won2 = true; Meldungen.Add(("ende", "")); }
+	}
+
+	public Kennzahl Stats(Ent e) => e.s ??= new Kennzahl();
+
+	// ---------- Takt ----------
+	double rest, pwT, trick, rateT;
+	readonly List<double[]> rateH = new();
+	public const double Hz = 30, Schritt = 1 / Hz;
+
+	public void Takt(double dt)
+	{
+		double sdt = dt * G.speed;
+		if (sdt > 0)
+		{
+			rest += sdt; int n = 0;
+			while (rest >= Schritt && n < 3) { Step(Schritt); rest -= Schritt; n++; }
+			if (n == 3 && rest >= Schritt) rest = 0;
+			schritte += n;
+		}
+		pwT += dt; if (pwT > .25) { pwT = 0; Power(); }
+		// Notreserve: Ohne Eisenplatten kommt alle 3 Sekunden eine dazu, bis 30 im Lager liegen
+		trick += dt * G.speed; if (trick > 3) { trick = 0; int ep = I("eisenplatte"); if (G.stock[ep] < 30) G.stock[ep]++; }
+		// Liefermengen je Minute aus den letzten 60 Sekunden
+		rateT += dt;
+		if (rateT >= 10)
+		{
+			rateT = 0; rateH.Add((double[])rate.Clone()); Array.Clear(rate);
+			if (rateH.Count > 6) rateH.RemoveAt(0);
+			var s = new double[nItems]; foreach (var r in rateH) for (int i = 0; i < nItems; i++) s[i] += r[i];
+			double f = 60.0 / (rateH.Count * 10); for (int i = 0; i < nItems; i++) s[i] = JsRound(s[i] * f);
+			rateShow = s;
+		}
+	}
+
+	public void Step(double dt)
+	{
+		if (dirtyP) Relist();
+		// Gestaute Bänder ruhen ein paar Schritte (sch), statt jeden Schritt vergeblich weiterzugeben. Ein neues Teil weckt das Band sofort.
+		foreach (var b in belts)
+		{
+			var it = b.it; if (it.Count == 0) continue;
+			if (b.sch > 0) { b.sch--; continue; }
+			double v = b.def.V * dt; bool bew = false;
+			for (int i = 0; i < it.Count; i++)
+			{
+				double mx = i > 0 ? it[i - 1].t - GAP : 1;
+				if (it[i].t < mx) { it[i].t = Math.Min(it[i].t + v, mx); bew = true; }
+			}
+			if (it[0].t >= 1)
+			{
+				GV = b.def.V;
+				if (Give(b.x + DX[b.r], b.y + DY[b.r], b.r, it[0].k, b.z + (b.sl > 0 ? 1 : 0))) { it.RemoveAt(0); b.fl = 0; }
+				else if (!bew) { b.fl = Math.Min(6, b.fl + 1); b.sch = b.fl; }
+				GV = 0;
+			}
+		}
+		foreach (var e in splits) StepWeiche(e, dt);
+		foreach (var e in machines) StepMaschine(e, dt);
+		Betrieb(dt);
+		ArbStep(dt);
+	}
+
+	void StepWeiche(Ent e, double dt)
+	{
+		if (e.sch > 0) { e.sch--; return; }
+		bool akt = false;
+		if (e.k is "verteiler" or "sortierer")
+		{
+			if (e.buf.Count == 0) return;
+			for (int i = 0; i < e.buf.Count; i++)
+			{
+				var w = e.buf[i]; double mx = i > 0 ? e.buf[i - 1].t - GAP : 1, alt = w.t;
+				w.t = Math.Min(alt + (w.v > 0 ? w.v : 1.6) * dt, Math.Max(alt, mx));
+				if (w.t != alt) akt = true;
+			}
+			if (e.buf.Count > 0 && e.buf[0].t >= 1)
+			{
+				var q = e.buf[0]; GV = q.v > 0 ? q.v : 1.6;
+				var ds = new List<int>();
+				bool fertigAbgegeben = false;
+				if (e.f >= 0) { if (q.k == e.f) ds.Add(q.d); else { ds.Add((q.d + 1) % 4); ds.Add((q.d + 3) % 4); } }
+				else
+				{
+					if (!e.zuG) ds.Add(q.d); if (!e.zuR) ds.Add((q.d + 1) % 4); if (!e.zuL) ds.Add((q.d + 3) % 4);
+					bool prioZu = e.prio == "g" ? e.zuG : e.prio == "r" ? e.zuR : e.prio == "l" ? e.zuL : true;
+					if (e.prio != null && !prioZu)
+					{
+						int pd = e.prio == "g" ? q.d : e.prio == "r" ? (q.d + 1) % 4 : (q.d + 3) % 4;
+						if (Give(e.x + DX[pd], e.y + DY[pd], pd, q.k, e.z)) { e.buf.RemoveAt(0); e.fl = 0; fertigAbgegeben = true; }
+						else { ds.Remove(pd); if (ds.Count == 0) fertigAbgegeben = true; }
+					}
+				}
+				if (!fertigAbgegeben)
+					for (int i = 0; i < ds.Count; i++)
+					{
+						int d = ds[(e.nx + i) % ds.Count];
+						if (Give(e.x + DX[d], e.y + DY[d], d, q.k, e.z)) { e.buf.RemoveAt(0); e.nx = (e.nx + i + 1) % 3; akt = true; break; }
+					}
+				GV = 0;
+				if (fertigAbgegeben) return;
+			}
+			if (akt) e.fl = 0; else { e.fl = Math.Min(6, e.fl + 1); e.sch = e.fl; }
+		}
+		else if (e.k is "greifer" or "langgreifer")
+		{
+			e.t += dt;
+			if (e.t < .55 * e.gt) return;
+			int d = e.r, R = e.k == "langgreifer" ? 2 : 1;
+			if (e.h < 0)
+			{
+				var s = At(e.x - DX[d] * R, e.y - DY[d] * R);
+				if (s != null && s.z == e.z)
+				{
+					if (IsBelt(s) && s.k == "leitung") { }
+					else if (IsBelt(s))
+					{
+						if (e.f >= 0) { int j = s.it.FindIndex(q => q.k == e.f && q.t > .2); if (j >= 0) { e.h = s.it[j].k; s.it.RemoveAt(j); } }
+						else if (s.it.Count > 0 && s.it[0].t > .55) { e.h = s.it[0].k; s.it.RemoveAt(0); }
+					}
+					else if (s.k == "lagerkiste") { for (int i = 0; i < nItems; i++) if (s.inv[i] > 0 && (e.f < 0 || i == e.f)) { s.inv[i]--; e.h = i; break; } }
+					else if (s.k == "zentrale") { if (e.f >= 0 && G.stock[e.f] >= 1) { G.stock[e.f]--; e.h = e.f; G.entn[e.f]++; } }
+					else if (s.outq != null && s.outq.Count > 0 && s.def.Gen == 0)
+					{
+						if (e.f < 0) { e.h = s.outq[0]; s.outq.RemoveAt(0); }
+						else { int j = s.outq.IndexOf(e.f); if (j >= 0) { e.h = s.outq[j]; s.outq.RemoveAt(j); } }
+					}
+				}
+			}
+			if (e.h >= 0 && Give(e.x + DX[d] * R, e.y + DY[d] * R, d, e.h, e.z)) { e.h = -1; e.t = 0; }
+		}
+		else // Kreuzung
+		{
+			if (e.lanes[0].Count == 0 && e.lanes[1].Count == 0) return;
+			for (int a = 0; a < 2; a++)
+			{
+				var l = e.lanes[a];
+				for (int i = 0; i < l.Count; i++)
+				{
+					double mx = i > 0 ? l[i - 1].t - GAP : 1;
+					if (l[i].t < mx) { l[i].t = Math.Min(l[i].t + Math.Max(2.4, l[i].v) * dt, mx); akt = true; }
+				}
+				if (l.Count > 0 && l[0].t >= 1)
+				{
+					var q = l[0]; GV = Math.Max(2.4, q.v);
+					if (Give(e.x + DX[q.d], e.y + DY[q.d], q.d, q.k, e.z)) { l.RemoveAt(0); akt = true; }
+					GV = 0;
+				}
+			}
+			if (akt) e.fl = 0; else { e.fl = Math.Min(6, e.fl + 1); e.sch = e.fl; }
+		}
+	}
+
+	public static double TS(Ent e) => e.oc * Daten.Tier[e.tier].sp;
+
+	void StepMaschine(Ent e, double dt)
+	{
+		if (e.bau > 0) { e.st = "wait"; return; }
+		var k = e.def; double sat = e.net?.sat ?? 0;
+		if (e.k == "solar") { e.st = e.net != null ? "ok" : "noPower"; return; }
+		if (k.Burn > 0)
+		{
+			if (e.burn > 0) e.burn -= dt;
+			int fu = I(k.Fuel ?? "kohle");
+			if (e.burn <= 0 && e.inv[fu] > 0) { e.inv[fu]--; e.burn = k.Burn; }
+			e.st = e.net == null ? "noPower" : e.burn > 0 ? "ok" : "wait";
+			return;
+		}
+		if (e.outq.Count > 0) { var o = OutTile(e); if (Give(o.x, o.y, o.d, e.outq[0], e.z)) e.outq.RemoveAt(0); }
+		if (e.k == "traeger") { e.st = e.Gesamt() > 0 ? "ok" : "wait"; return; }
+		if (e.k == "lagerkiste") { e.st = "ok"; if (e.outq.Count == 0) for (int i = 0; i < nItems; i++) if (e.inv[i] > 0) { e.inv[i]--; e.outq.Add(i); break; } return; }
+		if (e.net == null || sat <= 0) { e.st = "noPower"; return; }
+		if (e.off || e.kaputt) { e.st = e.kaputt ? "defekt" : "off"; return; }
+		switch (e.k)
+		{
+			case "wartungsstation": Station(e, dt); return;
+			case "raketensilo": SiloStep(e, dt); return;
+			case "versand": VersandStep(e, dt); return;
+			case "bahnhof": ZugStep(e, dt); return;
+			case "drohnenhafen": HafenStep(e, dt); return;
+		}
+		if (e.k is "bohrer" or "schnellbohrer" or "oelpumpe")
+		{
+			if (e.ore <= 0) { e.st = "wait"; return; }
+			if (e.outq.Count >= 3) { e.st = "blocked"; return; }
+			e.st = "ok"; e.prog += dt * sat * TS(e) * e.oreN / 4.0 * e.pur;
+			if (e.prog >= k.T) { e.prog = 0; Mine(e); }
+			return;
+		}
+		if (e.rez == null) { e.st = "wait"; return; }
+		var r = Daten.Rez[e.rez];
+		if (e.prog <= 0)
+		{
+			if (e.outq.Count >= 4) { e.st = "blocked"; return; }
+			foreach (var q in r.In) if (e.inv[q.item] < q.n) { e.st = "wait"; return; }
+			foreach (var q in r.In) e.inv[q.item] -= q.n;
+			e.prog = 1e-6;
+		}
+		e.st = "ok"; e.prog += dt * sat * TS(e) * k.Sp;
+		if (e.prog >= r.T) { e.prog = 0; Fertig(e, r); }
+	}
+
+	void SiloStep(Ent e, double dt)
+	{
+		int rt = I("raketenteil");
+		if (e.launch != null)
+		{
+			e.st = "ok"; e.launch += dt;
+			if (e.launch >= 22) { e.launch = null; G.rockets++; Deliver(I("rakete")); Toast("Rakete im All. Starts bisher: " + G.rockets); }
+			return;
+		}
+		bool voll = e.inv[rt] >= Daten.Silo; e.st = voll ? "ok" : "wait";
+		// Automatikstart: ist das Silo voll und hat Strom, hebt die Rakete von selbst ab
+		if (voll && e.auto && e.net != null && e.net.sat >= .5) { e.inv[rt] = 0; e.launch = 0; }
+	}
+
+	public void RaketeStarten(Ent e) { if (e == null || e.k != "raketensilo" || e.launch != null) return; e.inv[I("raketenteil")] = 0; e.launch = 0; }
+}

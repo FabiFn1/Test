@@ -1,4 +1,4 @@
-name: Godot-Leistungstest bauen
+name: Godot-Fassung bauen
 
 on:
   workflow_dispatch:
@@ -11,21 +11,26 @@ jobs:
   windows:
     runs-on: ubuntu-latest
     container:
-      image: barichello/godot-ci:4.4.1
+      image: barichello/godot-ci:mono-4.4.1
     steps:
       - uses: actions/checkout@v4
       - name: Exportvorlagen an den erwarteten Ort legen
         run: |
           mkdir -p ~/.local/share/godot/export_templates/
-          mv /root/.local/share/godot/export_templates/4.4.1.stable ~/.local/share/godot/export_templates/4.4.1.stable || true
-      - name: Projekt importieren
-        run: cd godot && godot --headless --import || true
+          mv /root/.local/share/godot/export_templates/4.4.1.stable.mono ~/.local/share/godot/export_templates/4.4.1.stable.mono || true
+      - name: Projekt importieren und C# übersetzen
+        run: |
+          cd godot
+          godot --headless --import || true
+          dotnet build Schichtwerk.csproj -c Release
+      - name: Prüfung gegen die JavaScript-Simulation
+        run: cd godot && godot --headless --path . -- --pruefung
       - name: Windows-Export
         run: |
           mkdir -p godot/build
-          cd godot && godot --headless --export-release "Windows Desktop" build/SchichtwerkGodotTest.exe
+          cd godot && godot --headless --export-release "Windows Desktop" build/Schichtwerk.exe
           ls -la build
       - uses: actions/upload-artifact@v4
         with:
-          name: Schichtwerk-Godot-Test-Windows
-          path: godot/build/SchichtwerkGodotTest.exe
+          name: Schichtwerk-Godot-Windows
+          path: godot/build/
