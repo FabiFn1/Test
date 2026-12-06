@@ -13,6 +13,7 @@ public partial class Oberflaeche : CanvasLayer
 	Sim sim => spiel.Sim;
 	Bedienung bed;
 	ColorRect kreuz;
+	Control wurzel;
 	Label ichHilfe, info, leistung, stromText, kasse, personal, msKopf, msName, msHinweis, inspTitel, inspText;
 	ProgressBar stromBalken;
 	VBoxContainer lager, msListe, inspBox, meldungen;
@@ -32,7 +33,7 @@ public partial class Oberflaeche : CanvasLayer
 	{
 		spiel = s; bed = b;
 		bed.Geaendert += () => { leisteSig = ""; InspAufbauen(); };
-		var wurzel = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+		wurzel = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
 		wurzel.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 		AddChild(wurzel);
 		wurzel.Theme = Thema();
@@ -123,6 +124,8 @@ public partial class Oberflaeche : CanvasLayer
 		wurzel.AddChild(info);
 	}
 
+	public StyleBox Tafelbox() => Box(TAFEL);
+
 	// ---------- Bausteine ----------
 	static StyleBoxFlat Box(Color c) => new() { BgColor = c, ContentMarginLeft = 12, ContentMarginRight = 12, ContentMarginTop = 10, ContentMarginBottom = 10, CornerRadiusBottomLeft = 4, CornerRadiusBottomRight = 4, CornerRadiusTopLeft = 4, CornerRadiusTopRight = 4 };
 
@@ -176,6 +179,7 @@ public partial class Oberflaeche : CanvasLayer
 	public override void _Process(double delta)
 	{
 		if (sim == null) return;
+		wurzel.Visible = spiel.Titel == null;
 		foreach (var (art, text) in sim.Meldungen) { if (art == "toast") Toast(text); else if (art == "sfx") spiel.Klang.Spiele(text); else if (art == "meilenstein") { leisteSig = ""; spiel.Klang.Spiele("meilenstein"); } }
 		sim.Meldungen.Clear();
 		double jetzt = Time.GetTicksMsec() / 1000.0;
@@ -309,7 +313,7 @@ public partial class Oberflaeche : CanvasLayer
 
 	public override void _UnhandledKeyInput(InputEvent ev)
 	{
-		if (ev is not InputEventKey k || !k.Pressed || k.Echo) return;
+		if (ev is not InputEventKey k || !k.Pressed || k.Echo || spiel.Titel != null) return;
 		if (k.Keycode >= Key.Key0 && k.Keycode <= Key.Key9)
 		{
 			int i = k.Keycode == Key.Key0 ? 9 : (int)(k.Keycode - Key.Key1);
@@ -434,9 +438,7 @@ public partial class Oberflaeche : CanvasLayer
 		v.AddChild(Knopf("Speichern", () => { Toast(spiel.Speichern()); MenueZeigen(false); }));
 		v.AddChild(Knopf("Laden", () => { Toast(spiel.Laden()); MenueZeigen(false); }));
 		v.AddChild(new HSeparator());
-		v.AddChild(Etikett("Neues Spiel", MATT));
-		foreach (var (name, opt) in new[] { ("Normal", new NeuesSpiel()), ("Leicht", new NeuesSpiel { schw = "leicht" }), ("Schwer", new NeuesSpiel { schw = "schwer" }), ("Zufällige Karte", new NeuesSpiel { seed = (int)(GD.Randi() % 100000) + 1 }), ("Freies Bauen", new NeuesSpiel { frei = true }) })
-			v.AddChild(Knopf(name, () => { spiel.NeuesSpiel(opt); MenueZeigen(false); leisteSig = ""; }));
+		v.AddChild(Knopf("Hauptmenü (Neues Spiel, Plätze)", () => { MenueZeigen(false); spiel.ZumTitel(); }));
 		v.AddChild(new HSeparator());
 		v.AddChild(Etikett("Grafik", MATT));
 		var sch = new HBoxContainer(); v.AddChild(sch);

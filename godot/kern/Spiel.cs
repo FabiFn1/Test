@@ -19,7 +19,10 @@ public partial class Spiel : Node3D
 	public Klang Klang;
 	public Oberflaeche Oberflaeche;
 	double autoT;
-	const string PFAD = "user://spielstand.json";
+	public int Platz = 1;
+	string PFAD => $"user://spielstand_{Platz}.json";
+	public bool PlatzBelegt(int n) => FileAccess.FileExists($"user://spielstand_{n}.json");
+	public Titel Titel;
 	DirectionalLight3D sonne, mond;
 	ProceduralSkyMaterial himmel;
 	public bool TagNacht = true;
@@ -44,7 +47,7 @@ public partial class Spiel : Node3D
 	public override void _Input(InputEvent ev)
 	{
 		WarteSim();
-		if (ev is InputEventKey k && k.Pressed && !k.Echo && k.Keycode == Key.P && !Kamera.Gesperrt)
+		if (ev is InputEventKey k && k.Pressed && !k.Echo && k.Keycode == Key.P && !Kamera.Gesperrt && Titel == null)
 		{
 			if (Ich.An) Ich.Ausschalten(); else Ich.Einschalten();
 			GetViewport().SetInputAsHandled();
@@ -59,8 +62,11 @@ public partial class Spiel : Node3D
 		RenderingServer.FramePreDraw += StarteSim;
 		Daten.Laden(FileAccess.GetFileAsString("res://daten/spiel.json"));
 		Sim = new Sim();
+		// Alter Spielstand (vor den Plätzen) wird Platz 1
+		if (FileAccess.FileExists("user://spielstand.json") && !PlatzBelegt(1)) DirAccess.RenameAbsolute(ProjectSettings.GlobalizePath("user://spielstand.json"), ProjectSettings.GlobalizePath("user://spielstand_1.json"));
+		EinstellungenPlatz();
 		string extra = args.FirstOrDefault(a => a.StartsWith("--stand="))?.Substring(8);
-		if (args.Contains("--messen")) extra = "res://test/schau4.json";
+		if (args.Contains("--messen")) extra = "res://daten/schau4.json";
 		if (extra != null) Sim.Laden(extra.StartsWith("res://") ? FileAccess.GetFileAsString(extra) : System.IO.File.ReadAllText(extra));
 		else if (!(FileAccess.FileExists(PFAD) && !args.Contains("--neu") && LadeDatei())) Sim.Fresh();
 		Welt();
@@ -76,8 +82,14 @@ public partial class Spiel : Node3D
 		EinstellungenLaden();
 		Bedienung = new Bedienung(); AddChild(Bedienung); Bedienung.Starte(this);
 		Oberflaeche = new Oberflaeche(); AddChild(Oberflaeche); Oberflaeche.Starte(this, Bedienung);
-		// Die Ich-Perspektive ist die Hauptansicht; Draufsicht über P (Messmodus und Bildprüfung starten in der Draufsicht)
-		if (!args.Contains("--messen") && !args.Contains("--oben")) Ich.Einschalten(new Vector3(z.x + 3, 0, z.y + 8.5f));
+		// Titelbildschirm, außer bei Prüfungen; danach startet das Spiel zu Fuß (Ich-Perspektive), Draufsicht über P
+		bool automatisch = args.Contains("--messen") || (args.Contains("--bild") && !args.Contains("--titel")) || extra != null;
+		if (!automatisch)
+		{
+			Titel = new Titel(); Oberflaeche.AddChild(Titel); Titel.Starte(this, Oberflaeche.Tafelbox());
+			Kamera.Setze(new Vector3(z.x + 3, 0, z.y + 3), 70);
+		}
+		else if (!args.Contains("--messen") && !args.Contains("--oben")) Ich.Einschalten(new Vector3(z.x + 3, 0, z.y + 8.5f));
 		if (args.Contains("--bild")) BildFuerPruefung(args);
 		if (args.Contains("--messen")) { DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); var m = new Messung(); AddChild(m); m.Starte(this); }
 	}
@@ -145,7 +157,8 @@ public partial class Spiel : Node3D
 		// Arbeiter: in der Ich-Perspektive in Menschengröße (ein Feld ≈ 2 m)
 		Bauwerke.ArbeiterZeichnen(ich ? 2f : 1.3f);
 		Gras.Sichtbar(ich || Kamera.Abstand < 60, mitte);
-		autoT += delta; if (autoT > 60) { autoT = 0; Speichern(); }
+		if (Titel != null) { Kamera.GierenSoll += (float)dt * .045f; Sim.G.speed = Sim.G.speed; }
+		else { autoT += delta; if (autoT > 60) { autoT = 0; Speichern(); } }
 		// Schatten passen sich dem Zoom an: nah fein, fern nur bis zu einer begrenzten Weite (spart in der Fernansicht viel)
 		sonne.ShadowEnabled = SchattenStufe != "aus";
 		if (ich)
@@ -166,8 +179,15 @@ public partial class Spiel : Node3D
 	public void EinstellungenSpeichern()
 	{
 		var d = new Godot.Collections.Dictionary { ["maus"] = Ich.Empfindlichkeit, ["fov"] = Ich.Sichtfeld, ["umkehren"] = Ich.Umgekehrt, ["schatten"] = SchattenStufe,
-			["tagnacht"] = TagNacht, ["gesamt"] = Klang.Gesamt, ["effekte"] = Klang.Effekte, ["musik"] = Klang.Musik, ["werkshalle"] = Klang.Werkshalle };
+			["platz"] = Platz, ["tagnacht"] = TagNacht, ["gesamt"] = Klang.Gesamt, ["effekte"] = Klang.Effekte, ["musik"] = Klang.Musik, ["werkshalle"] = Klang.Werkshalle };
 		using var f = FileAccess.Open(EINST, FileAccess.ModeFlags.Write); f?.StoreString(Json.Stringify(d));
+	}
+
+	void EinstellungenPlatz()
+	{
+		if (!FileAccess.FileExists(EINST)) return;
+		var d = Json.ParseString(FileAccess.GetFileAsString(EINST)).AsGodotDictionary();
+		if (d.ContainsKey("platz")) Platz = Math.Clamp((int)d["platz"], 1, 3);
 	}
 
 	void EinstellungenLaden()
@@ -197,6 +217,20 @@ public partial class Spiel : Node3D
 		return "Gespeichert.";
 	}
 
+	/// <summary>Vom Titelbildschirm: neues Spiel, Vorlage (Schau-Fabrik) oder den gewählten Platz laden, dann zu Fuß los</summary>
+	public void TitelStart(NeuesSpiel neu, string vorlage = null)
+	{
+		WarteSim();
+		if (vorlage != null) Sim.Laden(FileAccess.GetFileAsString(vorlage));
+		else if (neu != null) Sim.Fresh(neu);
+		else if (!LadeDatei()) Sim.Fresh();
+		Titel.QueueFree(); Titel = null;
+		EinstellungenSpeichern();
+		NachWeltwechsel();
+		Speichern();
+		var z = Sim.Zentrale; if (z != null) Ich.Einschalten(new Vector3(z.x + 3, 0, z.y + 8.5f));
+	}
+
 	public string Laden()
 	{
 		WarteSim();
@@ -204,6 +238,13 @@ public partial class Spiel : Node3D
 		if (!LadeDatei()) return "Der Spielstand ließ sich nicht lesen.";
 		NachWeltwechsel();
 		return "Spielstand geladen.";
+	}
+
+	public void ZumTitel()
+	{
+		WarteSim(); Speichern();
+		if (Ich.An) Ich.Ausschalten();
+		Titel = new Titel(); Oberflaeche.AddChild(Titel); Titel.Starte(this, Oberflaeche.Tafelbox());
 	}
 
 	public void NeuesSpiel(NeuesSpiel opt)

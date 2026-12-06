@@ -80,11 +80,11 @@ public static class Pruefung
 		for (int i = 0; i < 1800; i++) sim2.Takt(1.0 / 60);
 		Pruefe("Geladener Stand läuft weiter", sim2.G.total[ep] > gesamtVorher, true);
 		// Spielstand der JavaScript-Fassung: große Schau-Fabrik (16 Werke)
-		if (FileAccess.FileExists("res://test/schau4.json"))
+		if (FileAccess.FileExists("res://daten/schau4.json"))
 		{
 			var sim3 = new Sim();
 			t0 = Time.GetTicksMsec();
-			sim3.Laden(FileAccess.GetFileAsString("res://test/schau4.json"));
+			sim3.Laden(FileAccess.GetFileAsString("res://daten/schau4.json"));
 			GD.Print("Schau-Fabrik geladen in ", Time.GetTicksMsec() - t0, " ms");
 			Pruefe("Bauwerke der Schau-Fabrik", sim3.E.Count, 51124);
 			t0 = Time.GetTicksMsec();
