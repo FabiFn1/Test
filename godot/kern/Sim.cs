@@ -434,9 +434,13 @@ public sealed partial class Sim
 		}
 	}
 
+	public readonly double[] Zeiten = new double[5]; // Bänder, Weichen, Maschinen, Betrieb, Mitarbeiter (ms, gleitend)
+	static double Ms(long t0) => (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+
 	public void Step(double dt)
 	{
 		if (dirtyP) Relist();
+		long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
 		// Gestaute Bänder ruhen ein paar Schritte (sch), statt jeden Schritt vergeblich weiterzugeben. Ein neues Teil weckt das Band sofort.
 		foreach (var b in belts)
 		{
@@ -456,10 +460,15 @@ public sealed partial class Sim
 				GV = 0;
 			}
 		}
+		Zeiten[0] = Zeiten[0] * .9 + Ms(t0) * .1; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
 		foreach (var e in splits) StepWeiche(e, dt);
+		Zeiten[1] = Zeiten[1] * .9 + Ms(t0) * .1; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
 		foreach (var e in machines) StepMaschine(e, dt);
+		Zeiten[2] = Zeiten[2] * .9 + Ms(t0) * .1; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
 		Betrieb(dt);
+		Zeiten[3] = Zeiten[3] * .9 + Ms(t0) * .1; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
 		ArbStep(dt);
+		Zeiten[4] = Zeiten[4] * .9 + Ms(t0) * .1;
 	}
 
 	void StepWeiche(Ent e, double dt)

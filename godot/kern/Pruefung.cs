@@ -90,6 +90,7 @@ public static class Pruefung
 			t0 = Time.GetTicksMsec();
 			for (int i = 0; i < 30 * 20; i++) sim3.Step(1.0 / 30);
 			double ms = (Time.GetTicksMsec() - t0) / 600.0;
+			GD.Print($"  davon Bänder {sim3.Zeiten[0]:0.00} · Weichen {sim3.Zeiten[1]:0.00} · Maschinen {sim3.Zeiten[2]:0.00} · Betrieb {sim3.Zeiten[3]:0.00} · Mitarbeiter {sim3.Zeiten[4]:0.00} ms");
 			GD.Print($"Schau-Fabrik: {ms:0.00} ms je Simulationsschritt (30 Schritte je Sekunde, JavaScript brauchte etwa 16–26 ms je Bild)");
 			Pruefe("Schau-Fabrik liefert", Enumerable.Range(0, Daten.ItemId.Length).Sum(i => sim3.G.total[i]) > 0, true);
 		}
