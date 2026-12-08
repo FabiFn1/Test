@@ -195,7 +195,8 @@ public partial class Spiel : Node3D
 		float weite = ich ? 90 : Math.Max(40, Kamera.Abstand * 1.6f);
 		Bauwerke.Drehen(zeit, mitte, Math.Min(weite, ich ? 50 : 120));
 		Uhr("Bauwerke.Drehen");
-		Bauwerke.TeileZeichnen(mitte, !ich && Kamera.Abstand > 200 ? weite * 1.2f : weite, Sim.Rest);
+		Bauwerke.TeileAlleFern = !ich && Kamera.Abstand > 90;
+		Bauwerke.TeileZeichnen(mitte, !ich && Kamera.Abstand > 200 ? weite * 1.2f : weite, Sim.Rest, ich ? Ich.Cam.GlobalPosition : Kamera.GlobalPosition);
 		Uhr("Bauwerke.TeileZeichnen");
 		// Arbeiter: in der Ich-Perspektive in Menschengröße (ein Feld ≈ 2 m)
 		Bauwerke.ArbeiterZeichnen(ich ? 2f : 1.3f);

@@ -15,6 +15,8 @@ public partial class Messung : Node
 
 	async void Ablauf()
 	{
+		// Feste Bedingungen: Mittag, klares Wetter – sonst schwanken die Werte je nach Tageszeit und Wetter
+		spiel.TagNacht = false; spiel.Atmosphaere.WetterAn = false; spiel.Atmosphaere.Bewoelkt = spiel.Atmosphaere.Regen = spiel.Atmosphaere.Nebel = 0;
 		var sb = new StringBuilder();
 		var z = spiel.Sim.E.Values;
 		float cx = (float)z.Average(e => e.x), cy = (float)z.Average(e => e.y);

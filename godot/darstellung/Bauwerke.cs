@@ -21,7 +21,7 @@ public partial class Bauwerke : Node3D
 	// Laufende Teile
 	readonly Dictionary<string, MultiMesh> teileMM = new();
 	/// <summary>Netze der Teile-Formen (für die Symbole)</summary>
-	public Dictionary<string, Mesh> Formen => teileMM.ToDictionary(q => q.Key, q => q.Value.Mesh);
+	public Dictionary<string, Mesh> Formen => teileMM.Where(q => q.Key != FERN).ToDictionary(q => q.Key, q => q.Value.Mesh);
 	readonly Dictionary<string, float[]> teilePuffer = new();
 	string[] form;
 	Color[] itemFarbe;
@@ -71,11 +71,21 @@ public partial class Bauwerke : Node3D
 					ziel.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, m.Netz.SurfaceGetArrays(i));
 					ziel.SurfaceSetMaterial(ziel.GetSurfaceCount() - 1, m.Netz.SurfaceGetMaterial(i));
 				}
-				festNetz[name] = fest;
+				festNetz[name] = MitLod(fest);
 				if (dreh.GetSurfaceCount() > 0) drehNetz[name] = dreh;
 			}
 		}
 		return m;
+	}
+
+	/// <summary>Vereinfachte Stufen (LOD) erzeugen: Aus der Ferne zeichnet die Grafikkarte automatisch weniger Dreiecke</summary>
+	static ArrayMesh MitLod(ArrayMesh netz)
+	{
+		var im = new ImporterMesh();
+		for (int i = 0; i < netz.GetSurfaceCount(); i++)
+			im.AddSurface(Mesh.PrimitiveType.Triangles, netz.SurfaceGetArrays(i), null, null, netz.SurfaceGetMaterial(i));
+		im.GenerateLods(25, 60, new Godot.Collections.Array());
+		return im.GetMesh();
 	}
 
 	/// <summary>Netz eines Bauwerks ohne drehende Teile (für die Vorschau beim Bauen)</summary>
@@ -256,7 +266,18 @@ void fragment() {
 			AddChild(mi);
 			teileMM[(string)key] = mm; teilePuffer[(string)key] = new float[mm.InstanceCount * 16];
 		}
+		// Fernform: ein schlichtes Klötzchen in Materialfarbe (12 statt etwa 250 Dreiecke je Teil)
+		var box = new BoxMesh { Size = new Vector3(.24f, .16f, .24f) }.GetMeshArrays();
+		var bv = (Vector3[])box[(int)Mesh.ArrayType.Vertex]; for (int i = 0; i < bv.Length; i++) bv[i].Y += .08f; box[(int)Mesh.ArrayType.Vertex] = bv;
+		var fernNetz = new ArrayMesh(); fernNetz.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, box); fernNetz.SurfaceSetMaterial(0, mat);
+		var fmm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = fernNetz, InstanceCount = 4096 };
+		fmm.VisibleInstanceCount = 0;
+		AddChild(new MultiMeshInstance3D { Multimesh = fmm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-1, -1, -1), new Vector3(N + 2, 20, N + 2)) });
+		teileMM[FERN] = fmm; teilePuffer[FERN] = new float[fmm.InstanceCount * 16];
 	}
+	const string FERN = "_fern";
+	public bool TeileAlleFern; // Draufsicht von weit oben: alle Teile als Klötzchen
+	Vector3 teileAuge; const float TEILE_NAH2 = 40 * 40;
 
 	const float IY = .405f;
 
@@ -264,14 +285,16 @@ void fragment() {
 	// danach werden die Puffer je Form hintereinander kopiert und in einem Stück an die Grafik gegeben.
 	sealed class TeileStueck { public float[][] buf; public int[] n; }
 	TeileStueck[] stuecke;
-	int[] formNr; string[] formName;
+	int[] formNr; string[] formName; int fernNr;
 
-	public void TeileZeichnen(Vector3 mitte, float weite, double vorlauf)
+	public void TeileZeichnen(Vector3 mitte, float weite, double vorlauf, Vector3 auge)
 	{
+		teileAuge = auge;
 		if (formNr == null)
 		{
 			formName = teileMM.Keys.ToArray();
 			formNr = form.Select(f => Array.IndexOf(formName, f)).ToArray();
+			fernNr = Array.IndexOf(formName, FERN);
 			int P = Math.Clamp(System.Environment.ProcessorCount, 1, 16);
 			stuecke = new TeileStueck[P];
 			for (int i = 0; i < P; i++) stuecke[i] = new TeileStueck { buf = formName.Select(_ => new float[1024 * 16]).ToArray(), n = new int[formName.Length] };
@@ -331,6 +354,8 @@ void fragment() {
 	void Setze(TeileStueck st, int k, float x, float y, float z, float gr)
 	{
 		int f = formNr[k]; if (f < 0) return;
+		if (TeileAlleFern) f = fernNr;
+		else { float ax = x - teileAuge.X, ay = y - teileAuge.Y, az = z - teileAuge.Z; if (ax * ax + ay * ay + az * az > TEILE_NAH2) f = fernNr; }
 		int n = st.n[f];
 		var buf = st.buf[f];
 		if ((n + 1) * 16 > buf.Length) { Array.Resize(ref buf, buf.Length * 2); st.buf[f] = buf; }
