@@ -226,7 +226,13 @@ public partial class Oberflaeche : CanvasLayer
 		}
 		// Meilenstein
 		int ms = sim.G.ms;
-		if (ms < Daten.MS.Length)
+		if (sim.G.frei)
+		{
+			msKopf.Text = "FREIES BAUEN"; msName.Text = $"{sim.E.Count:N0} Bauwerke";
+			foreach (var c in msListe.GetChildren()) ((Control)c).Visible = false;
+			msHinweis.Text = "Alle Bauwerke sind freigeschaltet, Meilensteine gibt es hier nicht. Tab zeigt alle Bauwerke, H blendet die Tafeln aus.";
+		}
+		else if (ms < Daten.MS.Length)
 		{
 			var m = Daten.MS[ms];
 			msKopf.Text = $"MEILENSTEIN {ms + 1} VON {Daten.MS.Length}";

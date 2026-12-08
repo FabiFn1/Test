@@ -448,12 +448,15 @@ public sealed partial class Sim
 			var it = b.it; if (it.Count == 0) continue;
 			if (b.sch > 0) { b.sch--; continue; }
 			double v = b.def.V * dt; bool bew = false;
-			for (int i = 0; i < it.Count; i++)
+			var sp = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(it);
+			double mx = 1;
+			for (int i = 0; i < sp.Length; i++)
 			{
-				double mx = i > 0 ? it[i - 1].t - GAP : 1;
-				if (it[i].t < mx) { it[i].t = Math.Min(it[i].t + v, mx); bew = true; }
+				var q = sp[i];
+				if (q.t < mx) { q.t = Math.Min(q.t + v, mx); bew = true; }
+				mx = q.t - GAP;
 			}
-			if (it[0].t >= 1)
+			if (sp[0].t >= 1)
 			{
 				GV = b.def.V;
 				if (Give(b.x + DX[b.r], b.y + DY[b.r], b.r, it[0].k, b.z + (b.sl > 0 ? 1 : 0))) { it.RemoveAt(0); b.fl = 0; }
@@ -472,6 +475,7 @@ public sealed partial class Sim
 		Zeiten[4] = Zeiten[4] * .9 + Ms(t0) * .1;
 	}
 
+	readonly List<int> dsPuffer = new(3);
 	void StepWeiche(Ent e, double dt)
 	{
 		if (e.sch > 0) { e.sch--; return; }
@@ -488,7 +492,7 @@ public sealed partial class Sim
 			if (e.buf.Count > 0 && e.buf[0].t >= 1)
 			{
 				var q = e.buf[0]; GV = q.v > 0 ? q.v : 1.6;
-				var ds = new List<int>();
+				var ds = dsPuffer; ds.Clear();
 				bool fertigAbgegeben = false;
 				if (e.f >= 0) { if (q.k == e.f) ds.Add(q.d); else { ds.Add((q.d + 1) % 4); ds.Add((q.d + 3) % 4); } }
 				else

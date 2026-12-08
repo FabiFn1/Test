@@ -303,6 +303,10 @@ void fragment() {
 		float gr = weite > 200 ? Math.Min(2.8f, weite / 200f) : 1;
 		float x0 = mitte.X - weite, x1 = mitte.X + weite, z0 = mitte.Z - weite, z1 = mitte.Z + weite;
 		var belts = sim.belts; int B = belts.Count, PS = stuecke.Length;
+		// Nur was im Bild liegt: Sichtpyramide der Kamera (Normalen zeigen nach außen)
+		var cam = GetViewport().GetCamera3D();
+		var ebenen = cam != null ? cam.GetFrustum().ToArray() : Array.Empty<Plane>();
+		bool ImBild(float px, float py, float pz) { foreach (var e in ebenen) if (e.DistanceTo(new Vector3(px, py, pz)) > 1.5f) return false; return true; }
 		System.Threading.Tasks.Parallel.For(0, PS, p =>
 		{
 			var st = stuecke[p]; Array.Clear(st.n);
@@ -310,7 +314,7 @@ void fragment() {
 			for (int bi = von; bi < bis; bi++)
 			{
 				var b = belts[bi];
-				if (b.it.Count == 0 || b.x < x0 || b.x > x1 || b.y < z0 || b.y > z1 || b.k == "leitung") continue;
+				if (b.it.Count == 0 || b.x < x0 || b.x > x1 || b.y < z0 || b.y > z1 || b.k == "leitung" || !ImBild(b.x + .5f, YL(b.z), b.y + .5f)) continue;
 				double ex = b.def.V * vorlauf, pv = 2;
 				int d = b.r; float dx = DX[d], dy = DY[d], y0 = YL(b.z);
 				foreach (var q in b.it)
@@ -339,10 +343,11 @@ void fragment() {
 			var mm = teileMM[formName[f]];
 			mm.VisibleInstanceCount = 0;
 			if (n == 0) continue;
-			if (n > mm.InstanceCount)
+			// Größe in Zweierpotenzen; schrumpft wieder, damit nah nicht der große Puffer der Fernansicht hochgeladen wird
+			int soll = Math.Max(1024, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)n));
+			if (n > mm.InstanceCount || mm.InstanceCount > soll * 4)
 			{
-				int neu = Math.Max(n, mm.InstanceCount * 2);
-				mm.InstanceCount = neu; teilePuffer[formName[f]] = new float[neu * 16];
+				mm.InstanceCount = soll; teilePuffer[formName[f]] = new float[soll * 16];
 			}
 			var buf = teilePuffer[formName[f]]; int o = 0;
 			foreach (var st in stuecke) { int c = st.n[f] * 16; if (c > 0) Array.Copy(st.buf[f], 0, buf, o, c); o += c; }
