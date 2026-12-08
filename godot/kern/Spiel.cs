@@ -148,6 +148,7 @@ public partial class Spiel : Node3D
 
 	// Zeitmessung je Abschnitt (F3 zeigt die teuersten)
 	readonly System.Diagnostics.Stopwatch uhr = new();
+	int teileBild;
 	public readonly Dictionary<string, double> Zeiten = new(), Spitzen = new(), Letzte = new();
 	int haengerZahl;
 	/// <summary>Bilder über 100 ms werden mit den Zeiten je Abschnitt in user://haenger.txt notiert (zur Fehlersuche)</summary>
@@ -196,7 +197,8 @@ public partial class Spiel : Node3D
 		Bauwerke.Drehen(zeit, mitte, Math.Min(weite, ich ? 50 : 120));
 		Uhr("Bauwerke.Drehen");
 		Bauwerke.TeileAlleFern = !ich && Kamera.Abstand > 90;
-		Bauwerke.TeileZeichnen(mitte, !ich && Kamera.Abstand > 200 ? weite * 1.2f : weite, Sim.Rest, ich ? Ich.Cam.GlobalPosition : Kamera.GlobalPosition);
+		teileBild++;
+		if (!Bauwerke.TeileAlleFern || teileBild % 2 == 0 || Sim.G.speed == 0) Bauwerke.TeileZeichnen(mitte, !ich && Kamera.Abstand > 200 ? weite * 1.2f : weite, Sim.Rest, ich ? Ich.Cam.GlobalPosition : Kamera.GlobalPosition);
 		Uhr("Bauwerke.TeileZeichnen");
 		// Arbeiter: in der Ich-Perspektive in Menschengröße (ein Feld ≈ 2 m)
 		Bauwerke.ArbeiterZeichnen(ich ? 2f : 1.3f);
@@ -207,7 +209,7 @@ public partial class Spiel : Node3D
 		Uhr("Atmosphaere.Takt");
 		Symbole.Schilder(mitte, ich ? 22 : Kamera.Abstand < 90 ? Kamera.Abstand * .7f : 0);
 		Uhr("Symbole.Schilder");
-		if (Titel != null) { Kamera.GierenSoll += (float)dt * .045f; Sim.G.speed = Sim.G.speed; }
+		if (Titel != null) Kamera.GierenSoll += (float)dt * .045f;
 		else { autoT += delta; if (autoT > 60) { autoT = 0; Speichern(); } }
 		// Schatten passen sich dem Zoom an: nah fein, fern nur bis zu einer begrenzten Weite (spart in der Fernansicht viel)
 		sonne.ShadowEnabled = SchattenStufe != "aus";

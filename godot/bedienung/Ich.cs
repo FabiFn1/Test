@@ -22,6 +22,7 @@ public partial class Ich : Node3D
 	public void Starte(Spiel s)
 	{
 		spiel = s;
+		ProcessPriority = -200; // vor dem Spiel: Teile werden mit der Blickrichtung dieses Bildes ausgewählt
 		Cam = new Camera3D { Fov = Sichtfeld, Near = .04f, Far = 1600 };
 		AddChild(Cam);
 	}

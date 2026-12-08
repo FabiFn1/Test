@@ -306,7 +306,9 @@ void fragment() {
 		// Nur was im Bild liegt: Sichtpyramide der Kamera (Normalen zeigen nach außen)
 		var cam = GetViewport().GetCamera3D();
 		var ebenen = cam != null ? cam.GetFrustum().ToArray() : Array.Empty<Plane>();
-		bool ImBild(float px, float py, float pz) { foreach (var e in ebenen) if (e.DistanceTo(new Vector3(px, py, pz)) > 1.5f) return false; return true; }
+		// In der Fernansicht wird nur jedes zweite Bild neu gerechnet – dafür mit breitem Rand, damit beim Drehen nichts fehlt
+		float rand = TeileAlleFern ? 40 : 1.5f;
+		bool ImBild(float px, float py, float pz) { foreach (var e in ebenen) if (e.DistanceTo(new Vector3(px, py, pz)) > rand) return false; return true; }
 		System.Threading.Tasks.Parallel.For(0, PS, p =>
 		{
 			var st = stuecke[p]; Array.Clear(st.n);

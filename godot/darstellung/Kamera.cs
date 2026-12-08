@@ -13,7 +13,8 @@ public partial class Kamera : Camera3D
 	bool drehen, schieben;
 	public bool Gesperrt; // z. B. während ein Textfeld bedient wird
 
-	public override void _Ready() { Fov = 36; Near = .5f; Far = 2400; }
+	// Läuft vor dem Spiel (-100), damit die Teile auf den Bändern mit der Blickrichtung dieses Bildes ausgewählt werden
+	public override void _Ready() { Fov = 36; Near = .5f; Far = 2400; ProcessPriority = -200; }
 
 	public void Setze(Vector3 p, float d) { Ziel = ZielSoll = p; Abstand = AbstandSoll = d; }
 
