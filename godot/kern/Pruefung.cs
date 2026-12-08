@@ -93,6 +93,22 @@ public static class Pruefung
 			GD.Print($"  davon Bänder {sim3.Zeiten[0]:0.00} · Weichen {sim3.Zeiten[1]:0.00} · Maschinen {sim3.Zeiten[2]:0.00} · Betrieb {sim3.Zeiten[3]:0.00} · Mitarbeiter {sim3.Zeiten[4]:0.00} ms");
 			GD.Print($"Schau-Fabrik: {ms:0.00} ms je Simulationsschritt (30 Schritte je Sekunde, JavaScript brauchte etwa 16–26 ms je Bild)");
 			Pruefe("Schau-Fabrik liefert", Enumerable.Range(0, Daten.ItemId.Length).Sum(i => sim3.G.total[i]) > 0, true);
+			// Bitgenau: 720 Schritte strikt der Reihe nach gegen 720 Schritte mit paralleler Vorab-Phase – kompletter Spielstand muss gleich sein
+			var seq = new Sim { Parallel = false }; seq.Laden(FileAccess.GetFileAsString("res://daten/schau4.json"));
+			var par = new Sim { Parallel = true }; par.Laden(FileAccess.GetFileAsString("res://daten/schau4.json"));
+			double tSeq = 0, tPar = 0;
+			for (int i = 0; i < 720; i++)
+			{
+				long a = System.Diagnostics.Stopwatch.GetTimestamp(); seq.Step(1.0 / 30);
+				long b = System.Diagnostics.Stopwatch.GetTimestamp(); par.Step(1.0 / 30);
+				long c = System.Diagnostics.Stopwatch.GetTimestamp();
+				if (i >= 60) { tSeq += b - a; tPar += c - b; }
+			}
+			double f = 1000.0 / System.Diagnostics.Stopwatch.Frequency / 660;
+			GD.Print($"  parallel: Bänder vorab {par.Zeiten[5]:0.00} · Bänder gesamt {par.Zeiten[0]:0.00} · Weichen {par.Zeiten[1]:0.00} · Maschinen {par.Zeiten[2]:0.00} · Betrieb {par.Zeiten[3]:0.00}");
+			GD.Print($"720 Schritte: der Reihe nach {tSeq * f:0.00} ms je Schritt, parallel {tPar * f:0.00} ms je Schritt ({System.Environment.ProcessorCount} Kerne)");
+			Pruefe("720 Schritte parallel = der Reihe nach (ganzer Spielstand)", par.Speichern() == seq.Speichern(), true);
+			Pruefe("Teile auf Bändern nach 720 Schritten gleich", par.belts.Sum(b => b.it.Count), seq.belts.Sum(b => b.it.Count));
 		}
 		GD.Print(fehler == 0 ? "Ergebnis: alles gleich" : $"Ergebnis: {fehler} Abweichungen");
 		return fehler;
