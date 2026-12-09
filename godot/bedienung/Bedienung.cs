@@ -63,6 +63,7 @@ public partial class Bedienung : Node3D
 	// ---------- Zeigen: Strahl von der Kamera bis zum Gelände (wie pick() im Original) ----------
 	bool IchAktiv => spiel.Ich != null && spiel.Ich.An;
 
+	const float BAU_REICHWEITE = 10.5f;
 	static float Hoehe(Ent e) => e.k == "mast" ? 3.6f : e.k == "grossmast" ? 5.9f : e.def.S >= 3 ? 2.6f : e.def.S == 2 ? 1.4f : .7f;
 
 	Vector2? Treffer(Vector2 bildschirm)
@@ -82,7 +83,7 @@ public partial class Bedienung : Node3D
 				if (y <= g) return new Vector2(x, z);
 				var e = sim.At(tx, tz);
 				if (e != null && !Sim.IsBelt(e) && y <= g + Hoehe(e)) return new Vector2(x, z);
-				if (y < -2 || t > 60) return null;
+				if (y < -2 || t > BAU_REICHWEITE) return null; // Bau-Reichweite zu Fuß: etwa 20 m (ein Feld ≈ 2 m)
 				t += .04f + t * .012f;
 			}
 			return null;

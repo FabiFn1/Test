@@ -37,7 +37,7 @@ public partial class Atmosphaere : Node3D
 		AddChild(gluehen);
 	}
 
-	Vector3 LampenOrt(Ent e)
+	public Vector3 LampenOrt(Ent e)
 	{
 		if (lampOrt.TryGetValue(e.k, out var p)) return p;
 		p = new Vector3(e.def.S / 2f - .15f, Math.Min(2.2f, e.def.S * .55f + .3f), e.def.S / 2f - .15f);

@@ -20,6 +20,7 @@ public partial class Spiel : Node3D
 	public Klang Klang;
 	public Symbole Symbole;
 	public Atmosphaere Atmosphaere;
+	public Verschleiss Verschleiss;
 	public float Nacht;
 	public Oberflaeche Oberflaeche;
 	double autoT;
@@ -48,12 +49,22 @@ public partial class Spiel : Node3D
 		simTask = Task.Run(() => { var t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Sim.Takt(dt); SimMs = SimMs * .9 + System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds * .1; });
 	}
 
+	(Vector3, float)? drohneVon;
 	public override void _Input(InputEvent ev)
 	{
 		WarteSim();
 		if (ev is InputEventKey k && k.Pressed && !k.Echo && k.Keycode == Key.P && !Kamera.Gesperrt && Titel == null)
 		{
 			if (Ich.An) Ich.Ausschalten(); else Ich.Einschalten();
+			drohneVon = null;
+			GetViewport().SetInputAsHandled();
+		}
+		// B: Bau-Drohne – vom Spieler aus schnell steil nach oben in eine nahe Bauübersicht und mit B wieder zurück an dieselbe Stelle
+		if (ev is InputEventKey kb && kb.Pressed && !kb.Echo && kb.Keycode == Key.B && !Kamera.Gesperrt && Titel == null)
+		{
+			if (Ich.An) { drohneVon = (new Vector3(Ich.X, 0, Ich.Z), Ich.Gieren); Ich.Ausschalten(); Kamera.Setze(new Vector3(Ich.X - MathF.Sin(Ich.Gieren) * 6, 0, Ich.Z - MathF.Cos(Ich.Gieren) * 6), 34); Kamera.Neigung = 1.05f; }
+			else if (drohneVon is var (ort, gw)) { Ich.Einschalten(ort); Ich.Gieren = gw; drohneVon = null; }
+			else { Ich.Einschalten(); }
 			GetViewport().SetInputAsHandled();
 		}
 	}
@@ -79,6 +90,7 @@ public partial class Spiel : Node3D
 		Natur = new Natur(); AddChild(Natur); Natur.Starte(Sim);
 		Symbole = new Symbole(); AddChild(Symbole); Symbole.Starte(this, Bauwerke.Formen);
 		Atmosphaere = new Atmosphaere(); AddChild(Atmosphaere); Atmosphaere.Starte(this);
+		Verschleiss = new Verschleiss(); AddChild(Verschleiss); Verschleiss.Starte(this);
 		var z = Sim.Zentrale;
 		Kamera = new Kamera { Hoehe = Sim.W.Lv }; AddChild(Kamera);
 		Kamera.Setze(new Vector3(z.x - 3, 0, z.y + 3), 44);
@@ -212,6 +224,8 @@ public partial class Spiel : Node3D
 		Uhr("Bauwerke.Drehen");
 		// Teile auf Bändern: nah als Form, ab 90 (Draufsicht) als Klötzchen oder – Standard – gar nicht; die Bänder laufen dann nur mit ihren Pfeilen
 		Bauwerke.TeileAlleFern = !ich && Kamera.Abstand > TeileFernAb;
+		// Ferne Bänder: statt Teilen eine laufende Ladung im Gurt-Material (zu Fuß hinter der Teile-Weite, in der Draufsicht ab TeileFernAb überall)
+		Bauwerke.Belegung(ich ? 95 : Bauwerke.TeileAlleFern && !TeileFernKloetze ? 0 : 1e6f);
 		if (Bauwerke.TeileAlleFern && !TeileFernKloetze) Bauwerke.TeileAus();
 		else Bauwerke.TeileZeichnen(mitte, !ich && Kamera.Abstand > 200 ? weite * 1.2f : weite, Sim.Rest, auge);
 		Uhr("Bauwerke.TeileZeichnen");
@@ -222,6 +236,8 @@ public partial class Spiel : Node3D
 		Uhr("Gras.Sichtbar");
 		Atmosphaere.Takt(dt, Nacht, ich ? Ich.Cam.GlobalPosition : Kamera.GlobalPosition, umgebung.Environment, himmel, sonne);
 		Uhr("Atmosphaere.Takt");
+		Verschleiss.Takt(zeit, (float)dt, auge, ich || Kamera.Abstand < 90);
+		Uhr("Verschleiss.Takt");
 		Symbole.Schilder(mitte, ich ? 22 : Kamera.Abstand < 90 ? Kamera.Abstand * .7f : 0);
 		Uhr("Symbole.Schilder");
 		if (Titel != null) Kamera.GierenSoll += (float)dt * .045f;
@@ -359,6 +375,35 @@ public partial class Spiel : Node3D
 		var wz = args.FirstOrDefault(a => a.StartsWith("--werkzeug="));
 		if (wz != null) { var z0 = Sim.Zentrale; Bedienung.WerkzeugSetzen(wz.Substring(11)); Bedienung.Zeiger = (z0.x - 4, z0.y + 8); Kamera.Setze(new Vector3(z0.x - 3, 0, z0.y + 9), 16); }
 		if (args.Contains("--abend")) Sim.G.t = 1440 * .18;
+		// Nur für Vorführbilder: Maschinen um die Zentrale abgenutzt, ein Teil der Ladung auf den Bändern ist Ausschuss
+		if (args.Contains("--verschleiss-schau"))
+		{
+			var z0 = Sim.Zentrale; int aus = Daten.Item["ausschuss"];
+			foreach (var e in Sim.machines) if (Math.Abs(e.x - z0.x) < 60 && Math.Abs(e.y - z0.y) < 60 && Sim.Wears(e)) { e.hp = .08 + (e.id % 9) * .07; if (e.id % 11 == 0) e.kaputt = true; }
+			foreach (var b in Sim.belts) if (Math.Abs(b.x - z0.x) < 60 && Math.Abs(b.y - z0.y) < 60) for (int i = 0; i < b.it.Count; i++) if ((b.id + i) % 4 == 0) b.it[i].k = aus;
+		}
+		// Nur für Vorführbilder: kleine Ausschuss-Sortierung neben der Zentrale (Band mit Ausschuss → Sortierer → Recycler, gute Teile zur Seite)
+		if (args.Contains("--sortier-schau"))
+		{
+			if (!Ich.An) Ich.Einschalten();
+			var z0 = Sim.Zentrale; int aus = Daten.Item["ausschuss"], ep = Daten.Item["eisenplatte"];
+			for (int r = 8; r < 120; r++)
+				for (int a = 0; a < 32; a++)
+				{
+					int x0 = z0.x + (int)(MathF.Cos(a / 32f * Mathf.Tau) * r), y0 = z0.y + (int)(MathF.Sin(a / 32f * Mathf.Tau) * r);
+					bool frei = true; int lv = Sim.W.Lv(x0, y0);
+					for (int y = y0 - 6; y <= y0 + 6 && frei; y++) for (int x = x0 - 2; x <= x0 + 12 && frei; x++)
+						{ if (x < 1 || y < 1 || x >= Schichtwerk.Welt.N - 1 || y >= Schichtwerk.Welt.N - 1) { frei = false; break; } int i = y * Schichtwerk.Welt.N + x; if (Sim.grid[i] != 0 || Sim.W.Ore[i] != 0 || Sim.W.Lv(x, y) != lv || lv < 1) frei = false; }
+					if (!frei) continue;
+					for (int i = 0; i < 8; i++) { var b = Sim.Add("band", x0 + i, y0, 0); for (int q = 0; q < 3; q++) b.it.Add(new Teil(q * .34, (i + q) % 3 == 0 ? aus : ep)); }
+					var so = Sim.Add("sortierer", x0 + 8, y0, 0); so.f = aus;
+					Sim.Add("recycler", x0 + 9, y0 - 1, 0);
+					for (int i = 1; i <= 4; i++) { Sim.Add("band", x0 + 8, y0 + i, 1); Sim.Add("band", x0 + 8, y0 - i, 3); }
+					Ich.X = x0 + 5.2f; Ich.Z = y0 + 3.6f; Ich.Gieren = MathF.Atan2(-(x0 + 8.5f - Ich.X), -(y0 + .5f - Ich.Z)); Ich.Neigen = -.38f;
+					goto fertig;
+				}
+			fertig:;
+		}
 		if (args.Contains("--klar")) { Atmosphaere.Typ = "klar"; Atmosphaere.Bis = 1e9; Atmosphaere.Regen = 0; Atmosphaere.Nebel = 0; Atmosphaere.Bewoelkt = .1f; Sim.G.t = 1440 * .05; }
 		// --ich=x,z,gieren,neigen: zu Fuß an eine Stelle (für Bildvergleiche); --ich=wald: an den nächsten Waldrand
 		var ia = args.FirstOrDefault(a => a.StartsWith("--ich="));
@@ -366,7 +411,30 @@ public partial class Spiel : Node3D
 		{
 			if (!Ich.An) Ich.Einschalten();
 			var z0 = Sim.Zentrale;
-			if (ia == "--ich=wald") { var (wx, wy, gw) = Natur.Waldrand(z0.x, z0.y); Ich.X = wx; Ich.Z = wy; Ich.Gieren = gw; Ich.Neigen = .02f; }
+			if (ia == "--ich=fabrik")
+			{
+				// Maschinen mit Bändern daneben (kein Solarfeld) nach Nähe zur Zentrale; die erste, vor der ein freier Platz ohne Wald liegt
+				var kand = new List<(double d, Ent e)>();
+				foreach (var e in Sim.machines)
+				{
+					if (e.k is "solar" or "lagerkiste" or "traeger" or "generator" || e.def.S < 3) continue;
+					int bn = 0; for (int dy = -3; dy <= e.def.S + 2; dy++) for (int dx = -3; dx <= e.def.S + 2; dx++) { var q = Sim.At(e.x + dx, e.y + dy); if (q != null && Sim.IsBelt(q) && q.it.Count > 0) bn++; }
+					if (bn >= 6) kand.Add((Math.Abs(e.x - z0.x) + Math.Abs(e.y - z0.y), e));
+				}
+				kand.Sort((p, q) => p.d.CompareTo(q.d));
+				foreach (var (_, best) in kand)
+				{
+					float mx = best.x + best.def.S / 2f, mz = best.y + best.def.S / 2f; bool ok = false;
+					for (int a = 0; a < 24 && !ok; a++)
+					{
+						float w = a / 24f * Mathf.Tau, px = mx + MathF.Cos(w) * 5.5f, pz = mz + MathF.Sin(w) * 5.5f;
+						if (!Ich.Begehbar(px, pz) || Natur.Wald((int)px, (int)pz) || Natur.Wald((int)mx, (int)mz)) continue;
+						Ich.X = px; Ich.Z = pz; Ich.Gieren = MathF.Atan2(-(mx - px), -(mz - pz)); Ich.Neigen = -.12f; ok = true;
+					}
+					if (ok) break;
+				}
+			}
+			else if (ia == "--ich=wald") { var (wx, wy, gw) = Natur.Waldrand(z0.x, z0.y); Ich.X = wx; Ich.Z = wy; Ich.Gieren = gw; Ich.Neigen = .02f; }
 			else { var v = ia.Substring(6).Split(','); Ich.X = z0.x + float.Parse(v[0], System.Globalization.CultureInfo.InvariantCulture); Ich.Z = z0.y + float.Parse(v[1], System.Globalization.CultureInfo.InvariantCulture); Ich.Gieren = float.Parse(v[2], System.Globalization.CultureInfo.InvariantCulture); Ich.Neigen = v.Length > 3 ? float.Parse(v[3], System.Globalization.CultureInfo.InvariantCulture) : 0; }
 		}
 		for (int i = 0; i < (ia != null ? 70 : 30); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);

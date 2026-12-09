@@ -61,16 +61,30 @@ public static class Modelle
 	{
 		if (laeuft && bandMat != null) return bandMat;
 		if (!laeuft && bandStill != null) return bandStill;
+		if (!RenderingServer.GlobalShaderParameterGetList().Contains("band_fern_ab")) RenderingServer.GlobalShaderParameterAdd("band_fern_ab", RenderingServer.GlobalShaderParameterType.Float, 1e6f);
 		var s = new Shader
 		{
 			Code = @"shader_type spatial;
 uniform float tempo = 1.6;
+// Ab diesem Abstand (m) zeigt der Gurt statt einzelner Teile eine laufende Ladung (UV-Scroll), Belegung 0…1 aus der Instanzfarbe (Alpha)
+global uniform float band_fern_ab;
+varying float bel;
+void vertex() { bel = COLOR.a; }
 void fragment() {
 	float u = fract(UV.x - TIME * tempo);
 	float v = abs(UV.y - 0.5);
 	float pfeil = step(abs(u - 0.5 + v * 0.6), 0.06) * step(v, 0.28);
 	vec3 gummi = vec3(0.045, 0.047, 0.05) * (0.85 + 0.3 * fract(sin(dot(floor(UV * 64.0), vec2(12.9, 78.2))) * 43758.5));
 	ALBEDO = mix(gummi, vec3(0.55, 0.58, 0.6), pfeil * 0.8);
+	float fern = smoothstep(band_fern_ab, band_fern_ab + 20.0, length(VERTEX));
+	if (fern > 0.0 && tempo > 0.0) {
+		// vier Teile je Feld, laufen mit dem Band; ob ein Platz belegt ist, entscheidet ein fester Zufall je Platz gegen die Belegung
+		float q = UV.x * 4.0 - TIME * tempo * 4.0;
+		float platz = floor(q);
+		float da = step(fract(sin(platz * 91.7 + 3.1) * 43758.5), bel);
+		float kiste = step(fract(q), 0.62) * step(v, 0.3) * da;
+		ALBEDO = mix(ALBEDO, vec3(0.62, 0.5, 0.36), kiste * fern);
+	}
 	ROUGHNESS = 0.85;
 }"
 		};

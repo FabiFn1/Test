@@ -7,6 +7,16 @@ using static Schichtwerk.Welt;
 
 namespace Schichtwerk;
 
+/// <summary>SplitMix64: klein, schnell und auf jedem Rechner bitgleich (anders als System.Random ohne Saat)</summary>
+public sealed class SimZufall
+{
+	public ulong S;
+	public void Saat(long s) => S = unchecked((ulong)s * 0x9E3779B97F4A7C15UL + 0x632BE59BD9B4E019UL);
+	ulong Naechste() { ulong z = S = unchecked(S + 0x9E3779B97F4A7C15UL); z = unchecked((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL); z = unchecked((z ^ (z >> 27)) * 0x94D049BB133111EBUL); return z ^ (z >> 31); }
+	public double NextDouble() => (Naechste() >> 11) * (1.0 / (1UL << 53));
+	public int Next(int n) => (int)((Naechste() >> 33) % (ulong)n);
+}
+
 public sealed class Teil { public double t; public int k; public Teil(double t, int k) { this.t = t; this.k = k; } }
 public sealed class Weiche { public int k, d; public double t, v; }
 public sealed class Netz { public double gen, dem, sat = 1; }
@@ -97,7 +107,8 @@ public sealed partial class Sim
 	public readonly double[] rate;
 	public double[] rateShow;
 	public int schritte;
-	public readonly Random Zufall = new();
+	/// <summary>Zufall der Simulation: fester Startwert aus der Kartensaat, Zustand wird mitgespeichert – gleiche Eingabe, gleicher Verlauf</summary>
+	public readonly SimZufall Zufall = new();
 	/// <summary>Meldungen an die Oberfläche (Hinweise, Geräusche)</summary>
 	public readonly List<(string art, string text)> Meldungen = new();
 	public int Version; // steigt bei jeder Änderung der Bauwerksliste (für Darstellung und Wegsuche)

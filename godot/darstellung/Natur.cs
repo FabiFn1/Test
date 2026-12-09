@@ -114,6 +114,9 @@ void fragment() {
 		return (cx, cy, 0);
 	}
 
+	/// <summary>Steht hier (vermutlich) Wald? Für die Wahl freier Bildstandorte</summary>
+	public bool Wald(int x, int y) => rausch[Math.Clamp(y, 0, N - 1) * N + Math.Clamp(x, 0, N - 1)] > .54f;
+
 	public void Aktualisieren()
 	{
 		int budget = 8;

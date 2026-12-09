@@ -22,7 +22,7 @@ public sealed partial class Sim
 		var g = new JsonObject
 		{
 			["stock"] = Mengen(G.stock), ["total"] = Mengen(G.total), ["del"] = Mengen(G.del), ["entn"] = Mengen(G.entn),
-			["ms"] = G.ms, ["tut"] = G.tut, ["arb"] = G.arb, ["rockets"] = G.rockets, ["seed"] = G.seed, ["cr"] = G.cr, ["speed"] = G.speed, ["t"] = G.t,
+			["ms"] = G.ms, ["tut"] = G.tut, ["arb"] = G.arb, ["rockets"] = G.rockets, ["seed"] = G.seed, ["zs"] = Zufall.S.ToString(), ["cr"] = G.cr, ["speed"] = G.speed, ["t"] = G.t,
 			["lost"] = G.lost, ["ausf"] = G.ausf, ["frei"] = G.frei, ["won2"] = G.won2, ["schw"] = G.schw,
 			["getragen"] = G.getragen, ["versand"] = G.versand, ["geliefert"] = G.geliefert, ["zuege"] = G.zuege,
 			["carve"] = new JsonArray(G.carve.Select(i => (JsonNode)i).ToArray()),
@@ -73,6 +73,8 @@ public sealed partial class Sim
 			getragen = D("getragen"), versand = D("versand"), geliefert = D("geliefert"), zuege = D("zuege"),
 			carve = g["carve"] is JsonArray ca ? ca.Select(x => x.GetValue<int>()).ToList() : new(),
 		};
+		// Zufallszustand: fehlt er (ältere Stände), fest aus der Saat
+		if (g["zs"] is JsonValue zv && ulong.TryParse(zv.ToString(), out ulong zs)) Zufall.S = zs; else Zufall.Saat(G.seed);
 		Mengen(g["stock"], G.stock); Mengen(g["total"], G.total); Mengen(g["del"], G.del); Mengen(g["entn"], G.entn);
 		Komplexe = g["kx"] is JsonArray kx ? kx.Select(x => new Komplex { id = x["id"].GetValue<int>(), name = x["name"]?.GetValue<string>() ?? "Komplex", x0 = x["x0"].GetValue<int>(), y0 = x["y0"].GetValue<int>(), x1 = x["x1"].GetValue<int>(), y1 = x["y1"].GetValue<int>() }).ToList() : new();
 		KomplexNr = (int)D("kxN", Komplexe.Count);

@@ -90,11 +90,13 @@ public sealed partial class Sim
 		if (c.s == "stoer") return l.Count(e => e.kaputt);
 		if (c.s == "zustand") return Kennzahlen(l).hp * 100;
 		if (c.s == "oee") return Kennzahlen(l).oee * 100;
+		if (c.s == "ausschuss") { int a = Daten.Item["ausschuss"]; double n = 0; foreach (var e in l) n += e.rej + (e.k == "recycler" ? e.inv[a] : 0); return n; }
 		return 0;
 	}
 
 	static bool Cmp(double a, string o, double b) => o == "<" ? a < b : o == ">" ? a > b : a == b;
 
+	readonly HashSet<int> vorrang = new();
 	void SpsRun()
 	{
 		if (Sps.Count == 0 || !Fx("Kraftwerk")) return;
@@ -106,9 +108,18 @@ public sealed partial class Sim
 			if (r.b != null) v = v && Cmp(Sensor(r.b), r.b.op, r.b.v);
 			r.q = v;
 			if (!wun.ContainsKey(r.x)) wun[r.x] = false;
+			if (r.t == "vorrang") { if (v) vorrang.Add(r.x); continue; }
 			bool aus = r.t == "aus" ? v : !v;
 			if (aus) wun[r.x] = true;
 		}
-		foreach (var (x, o) in wun) { var q = Komplexe.FirstOrDefault(z => z.id == x); if (q != null) foreach (var e in KomplexMaschinen(q)) e.off = o; }
+		// Recycling-Vorrang: solange die Bedingung gilt, ruht im Komplex die Frischmaterial-Erzeugung (Bohrer, Öfen …),
+		// nur Recycler und Sortierung laufen – aufbereiteter Ausschuss geht vor neuem Material
+		foreach (var (x, o) in wun)
+		{
+			var q = Komplexe.FirstOrDefault(z => z.id == x); if (q == null) continue;
+			bool vr = vorrang.Contains(x);
+			foreach (var e in KomplexMaschinen(q)) e.off = o || (vr && e.k != "recycler");
+		}
+		vorrang.Clear();
 	}
 }

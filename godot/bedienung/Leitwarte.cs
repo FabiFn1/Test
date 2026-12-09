@@ -121,7 +121,7 @@ public partial class Leitwarte : PanelContainer
 		Text("Ein Auftrag wird aus dem Lager der Zentrale erfüllt. Credits brauchst du für Aufrüstungen und Mitarbeiter.", new Color(.62f, .67f, .7f));
 	}
 
-	static readonly (string id, string name)[] SENS = { ("lager", "Lagerbestand"), ("last", "Netzlast %"), ("stoer", "Störungen im Komplex"), ("zustand", "Zustand % im Komplex"), ("oee", "OEE % im Komplex") };
+	static readonly (string id, string name)[] SENS = { ("lager", "Lagerbestand"), ("last", "Netzlast %"), ("stoer", "Störungen im Komplex"), ("zustand", "Zustand % im Komplex"), ("oee", "OEE % im Komplex"), ("ausschuss", "Ausschuss im Komplex") };
 
 	void Logik()
 	{
@@ -155,7 +155,7 @@ public partial class Leitwarte : PanelContainer
 			if (r.b != null) Kond(h, r.b);
 			h.AddChild(new Label { Text = " → " });
 			h.AddChild(Wahl(kl, r.x, v => r.x = v));
-			h.AddChild(Wahl(new[] { ("ein", "EIN"), ("aus", "AUS") }, r.t, v => r.t = v));
+			h.AddChild(Wahl(new[] { ("ein", "EIN"), ("aus", "AUS"), ("vorrang", "RECYCLING-VORRANG") }, r.t, v => r.t = v));
 			h.AddChild(Knopf("×", () => { sim.Sps.RemoveAt(idx); Zeichnen(); }));
 		}
 		inhalt.AddChild(Knopf("Regel hinzufügen", () => { sim.Sps.Add(new Regel { a = new Bedingung { i = Daten.Item["ersatzteil"] }, x = sim.Komplexe.FirstOrDefault()?.id ?? 0 }); Zeichnen(); }));

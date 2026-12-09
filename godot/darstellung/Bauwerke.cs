@@ -32,6 +32,7 @@ public partial class Bauwerke : Node3D
 	{
 		sim = s;
 		form = Daten.ItemId.Select(IconArt).ToArray();
+		ausschuss = Daten.Item["ausschuss"];
 		itemFarbe = Daten.ItemFarbe.Select(h => new Color((h << 8) | 0xff).SrgbToLinear()).ToArray();
 		TeileAnlegen();
 		ArbeiterAnlegen();
@@ -107,10 +108,13 @@ public partial class Bauwerke : Node3D
 	{
 		int k = ky * (N / Gelaende.KACHEL) + kx, x0 = kx * Gelaende.KACHEL, y0 = ky * Gelaende.KACHEL;
 		var listen = new Dictionary<string, List<(Transform3D t, Color c)>>();
+		var bandEnts = new Dictionary<string, List<Ent>>();
+		Ent aktuell = null;
 		void Setze(string netz, Transform3D t, Color c = default)
 		{
 			if (!listen.TryGetValue(netz, out var l)) listen[netz] = l = new();
 			l.Add((t, c));
+			if (netz.StartsWith("band_")) { if (!bandEnts.TryGetValue(netz, out var be)) bandEnts[netz] = be = new(); be.Add(aktuell); }
 		}
 		// Alle Bauwerke, deren Ursprungsfeld in dieser Kachel liegt
 		var gesehen = new HashSet<int>();
@@ -121,9 +125,10 @@ public partial class Bauwerke : Node3D
 				if (id == 0 || !gesehen.Add(id)) continue;
 				var e = sim.E.GetValueOrDefault(id);
 				if (e == null || e.x / Gelaende.KACHEL != kx || e.y / Gelaende.KACHEL != ky) continue;
+				aktuell = e;
 				Eintragen(e, Setze);
 			}
-		foreach (var key in gruppen.Keys.Where(q => q.kachel == k && !listen.ContainsKey(q.netz)).ToList()) { gruppen[key].QueueFree(); gruppen.Remove(key); }
+		foreach (var key in gruppen.Keys.Where(q => q.kachel == k && !listen.ContainsKey(q.netz)).ToList()) { gruppen[key].QueueFree(); gruppen.Remove(key); bandGruppen.Remove(key); }
 		foreach (var (netz, l) in listen)
 		{
 			var key = (netz, k);
@@ -131,6 +136,28 @@ public partial class Bauwerke : Node3D
 			var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = festNetz[netz], InstanceCount = l.Count };
 			for (int i = 0; i < l.Count; i++) { mm.SetInstanceTransform(i, l[i].t); mm.SetInstanceColor(i, l[i].c == default ? Colors.White : l[i].c); }
 			mi.Multimesh = mm;
+			if (bandEnts.TryGetValue(netz, out var ents)) bandGruppen[key] = (mm, ents, l.ConvertAll(q => q.c == default ? Colors.White : q.c)); else bandGruppen.Remove(key);
+		}
+	}
+
+	// ---------- Laufende Ladung auf den Bändern aus der Ferne ----------
+	readonly Dictionary<(string netz, int kachel), (MultiMesh mm, List<Ent> ents, List<Color> farben)> bandGruppen = new();
+	readonly List<(string, int)> belegungReihe = new();
+	int belegungPos;
+	/// <summary>Belegung der Bänder in die Instanzfarbe (Alpha) schreiben, für die UV-Scroll-Ladung aus der Ferne. Verteilt über mehrere Bilder.</summary>
+	public void Belegung(float fernAb)
+	{
+		RenderingServer.GlobalShaderParameterSet("band_fern_ab", fernAb);
+		if (fernAb > 1e5f) return;
+		if (belegungPos >= belegungReihe.Count) { belegungReihe.Clear(); belegungReihe.AddRange(bandGruppen.Keys); belegungPos = 0; }
+		int budget = 2500;
+		while (budget > 0 && belegungPos < belegungReihe.Count)
+		{
+			if (bandGruppen.TryGetValue(belegungReihe[belegungPos++], out var g))
+			{
+				for (int i = 0; i < g.ents.Count; i++) { var c = g.farben[i]; c.A = Math.Min(1f, g.ents[i].it.Count / 3.5f); g.mm.SetInstanceColor(i, c); }
+				budget -= g.ents.Count;
+			}
 		}
 	}
 
@@ -221,7 +248,13 @@ public partial class Bauwerke : Node3D
 				float w;
 				if (!istNah) w = e.id % 7;
 				else if (name is "greifer" or "langgreifer") w = (e.h >= 0 ? Mathf.Pi : 0) + Mathf.Pi * (float)Math.Min(1, e.t / .55);
-				else w = e.st == "ok" ? (float)(zeit * 3 + e.id) : (e.id % 7);
+				else if (e.st != "ok") w = e.id % 7;
+				else
+				{
+					// abgenutzt: läuft stotternd (ruckt, bleibt kurz hängen) – je schlechter der Zustand, desto stärker
+					float t = (float)(zeit * 3 + e.id), sch = e.hp < .5 ? (float)(1 - e.hp * 2) : 0;
+					w = sch > 0 ? t - sch * (.9f * MathF.Sin(t * 2.3f) + .5f * MathF.Max(0, MathF.Sin(t * 5.1f + e.id))) : t;
+				}
 				var ort = new Transform3D(new Basis(Vector3.Up, -e.r * Mathf.Pi / 2), new Vector3(cx, cy, cz));
 				var dreh = new Transform3D(Basis.Identity, piv) * new Transform3D(new Basis(Vector3.Up, w), Vector3.Zero) * new Transform3D(Basis.Identity, -piv);
 				(istNah ? nah : fern).Add(ort * dreh);
@@ -248,11 +281,21 @@ public partial class Bauwerke : Node3D
 		{
 			Code = @"shader_type spatial;
 varying vec4 tint;
-void vertex() { tint = INSTANCE_CUSTOM; }
+void vertex() {
+	tint = INSTANCE_CUSTOM;
+	// Ausschuss (Kennung 2): verbogen und eingedrückt
+	if (tint.a > 1.5) { VERTEX.y += sin(VERTEX.x * 26.0 + VERTEX.z * 9.0) * 0.025; VERTEX.x *= 1.0 + 0.28 * sin(VERTEX.z * 31.0); VERTEX.z *= 0.85; }
+}
 void fragment() {
 	ALBEDO = COLOR.rgb * mix(vec3(1.0), tint.rgb, COLOR.a);
 	ROUGHNESS = 0.5;
 	METALLIC = 0.2;
+	if (tint.a > 1.5) {
+		// rußig-schwarz mit rot pulsierender Warnkante: auf jedem Band sofort zu erkennen
+		ALBEDO = mix(ALBEDO * 0.2, vec3(0.1, 0.08, 0.06), 0.6);
+		ROUGHNESS = 0.95; METALLIC = 0.5;
+		EMISSION = vec3(1.0, 0.12, 0.03) * (0.9 + 0.6 * sin(TIME * 6.0));
+	}
 }"
 		};
 		var mat = new ShaderMaterial { Shader = shader };
@@ -290,6 +333,7 @@ void fragment() {
 		teileMM[FERN] = fmm; teilePuffer[FERN] = new float[fmm.InstanceCount * 16];
 	}
 	const string FERN = "_fern";
+	int ausschuss = -1;
 	public bool TeileAlleFern; // Draufsicht von weit oben: alle Teile als Klötzchen
 	/// <summary>Teile ganz ausblenden (Draufsicht ab TeileAusAb, wenn keine Klötzchen gewünscht): das Band zeigt dann nur seine laufenden Pfeile</summary>
 	public void TeileAus() { foreach (var mm in teileMM.Values) mm.VisibleInstanceCount = 0; }
@@ -386,7 +430,7 @@ void fragment() {
 		buf[o] = gr; buf[o + 1] = 0; buf[o + 2] = 0; buf[o + 3] = x;
 		buf[o + 4] = 0; buf[o + 5] = gr; buf[o + 6] = 0; buf[o + 7] = y;
 		buf[o + 8] = 0; buf[o + 9] = 0; buf[o + 10] = gr; buf[o + 11] = z;
-		buf[o + 12] = c.R; buf[o + 13] = c.G; buf[o + 14] = c.B; buf[o + 15] = 1;
+		buf[o + 12] = c.R; buf[o + 13] = c.G; buf[o + 14] = c.B; buf[o + 15] = k == ausschuss ? 2 : 1;
 		st.n[f] = n + 1;
 	}
 

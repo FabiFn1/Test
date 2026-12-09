@@ -137,6 +137,7 @@ public sealed partial class Sim
 	{
 		opt ??= new NeuesSpiel();
 		G = new Stand(Daten.ItemId.Length) { frei = opt.frei, schw = opt.schw, seed = opt.seed, tut = opt.frei ? -1 : 0 };
+		Zufall.Saat(opt.seed);
 		foreach (var (i, n) in Daten.StartLager) G.stock[i] = n;
 		WeltNeu();
 		E.Clear(); Array.Clear(grid); Array.Clear(gridE); nextId = 1; Array.Clear(W.F);
