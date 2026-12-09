@@ -49,7 +49,8 @@ void vertex() {
 	// Halme haben keine sinnvolle Flächennormale: nach oben, an der Spitze leicht zur Seite (weicheres Licht)
 	NORMAL = normalize(vec3(VERTEX.x * 0.6 * h, 1.0, VERTEX.z * 0.6 * h));
 	// Halme zur Mitte hin aufrichten: die Spitzen rücken nach innen, das Büschel steht statt flach zu liegen
-	VERTEX.xz *= mix(1.0, 0.85, h);
+	// V-förmig aufgefächert: unten schmal gebündelt, oben breiter
+	VERTEX.xz *= mix(0.55, 1.35, h);
 	VERTEX.x += w * 0.14 * h * h;
 	VERTEX.z += w * 0.08 * h * h;
 }
@@ -90,13 +91,13 @@ void fragment() {
 				float d = MathF.Sqrt((x - cx) * (x - cx) + (y - cz) * (y - cz)); if (d > RADIUS) continue;
 				int i = y * N + x, lv = w.Ter[i];
 				if (lv < 1 || w.Ore[i] != 0 || sim.grid[i] != 0 || w.F[i] > lv) continue;
-				for (int k = 0; k < 6; k++)
+				for (int k = 0; k < 8; k++)
 				{
 					double hh = Math.Sin(i * 12.9898 + k * 78.233) * 43758.5453; float r = (float)(hh - Math.Floor(hh)), r2 = r * 7.31f % 1, r3 = r * 13.7f % 1;
 					if (r3 < .1f) continue;
 					// kompakt und aufrecht: schmal in der Breite, dafür höher (vorher breit und flach wie Sterne)
 					float sc = (.5f + r2 * .4f) * Math.Min(1, (RADIUS - d) / 8f);
-					var b = new Basis(Vector3.Up, r3 * Mathf.Tau).Scaled(new Vector3(sc * .26f, sc * (.62f + r * .32f), sc * .26f));
+					var b = new Basis(Vector3.Up, r3 * Mathf.Tau).Scaled(new Vector3(sc * .3f, sc * (.45f + r * .45f), sc * .3f));
 					l.Add(new Transform3D(b, new Vector3(x + .08f + r * .84f, YL(lv), y + .08f + r2 * .84f)));
 				}
 			}

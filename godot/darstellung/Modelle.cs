@@ -62,19 +62,22 @@ void fragment() {
 	float mx = max(a.r, max(a.g, a.b)), mn = min(a.r, min(a.g, a.b));
 	float beton = (1.0 - metall) * (1.0 - smoothstep(0.05, 0.12, mx - mn)) * smoothstep(0.22, 0.38, mx);
 	// Stahl dunkler und ruhiger, Lack sauber, Beton hell und gleichmäßig
-	vec3 stahl = a * 0.75;
-	vec3 albedo = mix(a, stahl, metall);
+	// Metall aufteilen: blanker (unbunter) Stahl bleibt metallisch mit etwas hellerer Farbe, lackiertes Metall (Dächer, Gehäuse) nur halb metallisch
+	float blank = metall * (1.0 - smoothstep(0.06, 0.15, mx - mn));
+	float lackM = metall - blank;
+	vec3 albedo = mix(a, a * 1.15 + 0.03, blank);
 	albedo = mix(albedo, mix(vec3(dot(a, vec3(0.33))), vec3(0.62, 0.62, 0.6), 0.55), beton);
 	// Betonfugen: auf nach oben zeigenden Flächen eine feine Linie je Feldgrenze
 	vec2 f = abs(fract(wp.xz + 0.5) - 0.5);
 	float fuge = (1.0 - smoothstep(0.0, 0.025, min(f.x, f.y))) * beton * smoothstep(0.8, 0.95, wn.y);
 	albedo *= 1.0 - fuge * 0.45;
 	ALBEDO = albedo;
-	METALLIC = mix(mix(0.15, 0.8, metall), 0.0, beton);
-	ROUGHNESS = mix(mix(0.4, 0.35, metall), 0.85, beton);
+	METALLIC = mix(0.15 + 0.6 * blank + 0.23 * lackM, 0.0, beton);
+	// raue Flächen der Vorlage (Rost, Ziegel, Dachpappe) bleiben rau: sonst spiegeln schräge Dächer nur noch den Himmel
+	ROUGHNESS = max(mix(mix(0.4, 0.35, blank), 0.85, beton), o.g * 0.9);
 	NORMAL_MAP = texture(normale, UV).rgb;
 	NORMAL_MAP_DEPTH = mix(0.6, 0.25, beton);
-	AO = o.r; AO_LIGHT_AFFECT = 0.2;
+	// ORM-Rot ist in diesen Atlanten keine verlässliche Verdeckung (dunkelte flächig ab): nicht verwenden
 }"
 		};
 		var sm = new ShaderMaterial { Shader = atlasShader };
@@ -146,11 +149,11 @@ void fragment() {
 			case "BandStill": return BandMaterial(false);
 			case "Rahmen":
 				// Farbe je Bandstufe kommt als Instanzfarbe
-				return rahmenMat ??= new StandardMaterial3D { VertexColorUseAsAlbedo = true, AlbedoColor = new Color(1, 1, 1), Roughness = .38f, Metallic = .7f };
+				return rahmenMat ??= new StandardMaterial3D { VertexColorUseAsAlbedo = true, AlbedoColor = new Color(1, 1, 1), Roughness = .4f, Metallic = .4f };
 		}
 		// Stahl satiniert, Lacke sauber
-		bool stahl = teil is "Stahl_Verzinkt" or "Lack_Dunkel";
-		var m = new StandardMaterial3D { AlbedoColor = farben.GetValueOrDefault(teil, new Color(.5f, .5f, .5f)), Roughness = stahl ? .35f : .4f, Metallic = stahl ? .8f : .15f };
+		bool stahl = teil == "Stahl_Verzinkt", dunkel = teil == "Lack_Dunkel";
+		var m = new StandardMaterial3D { AlbedoColor = farben.GetValueOrDefault(teil, new Color(.5f, .5f, .5f)), Roughness = stahl ? .35f : .4f, Metallic = stahl ? .75f : dunkel ? .4f : .15f };
 		if (teil == "Glut") { m.EmissionEnabled = true; m.Emission = new Color(1, .4f, .08f); m.EmissionEnergyMultiplier = 3; }
 		return m;
 	}

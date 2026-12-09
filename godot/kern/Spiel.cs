@@ -164,7 +164,7 @@ public partial class Spiel : Node3D
 		mond.LightEnergy = .35f * (1 - tagH);
 		mond.Rotation = new Vector3(-.9f, w * .5f + 2.5f, 0);
 		var env = umgebung.Environment;
-		env.AmbientLightEnergy = .25f + .45f * tagH;
+		env.AmbientLightEnergy = .25f + .65f * tagH; // Schattenseiten bekommen tagsüber genug Himmelslicht
 		var nachtOben = new Color(.02f, .04f, .09f); var nachtHor = new Color(.06f, .08f, .14f);
 		himmel.SkyTopColor = nachtOben.Lerp(new Color(.16f, .36f, .74f), tagH);
 		himmel.SkyHorizonColor = nachtHor.Lerp(new Color(.56f, .68f, .84f), tagH).Lerp(new Color(.95f, .55f, .35f), rot * .7f);
@@ -250,6 +250,10 @@ public partial class Spiel : Node3D
 		// Schatten passen sich dem Zoom an: nah fein, fern nur bis zu einer begrenzten Weite (spart in der Fernansicht viel)
 		sonne.ShadowEnabled = SchattenStufe != "aus";
 		umgebung.Environment.VolumetricFogEnabled = ich && SchattenStufe == "hoch";
+		// Fernansicht schützen: hoch oben reicht TAA ohne MSAA (nur bei Wechsel setzen, sonst werden Puffer neu angelegt)
+		bool hochOben = !ich && Kamera.Abstand > 120;
+		var msaa = hochOben ? Viewport.Msaa.Disabled : Viewport.Msaa.Msaa2X;
+		if (GetViewport().Msaa3D != msaa) GetViewport().Msaa3D = msaa;
 		if (ich)
 		{
 			// Augenhöhe: Schatten fein in der Nähe, nicht bis zum Horizont
@@ -263,7 +267,7 @@ public partial class Spiel : Node3D
 			float h = Kamera.Abstand;
 			sonne.DirectionalShadowMaxDistance = h <= 120 ? Math.Clamp(h * (SchattenStufe == "hoch" ? 2.2f : 1.4f), 40, 260) : Math.Max(90, (SchattenStufe == "hoch" ? 260 : 160) - (h - 120) * .3f);
 			sonne.DirectionalShadowSplit1 = .1f; sonne.DirectionalShadowSplit2 = .2f; sonne.DirectionalShadowSplit3 = .5f;
-			sonne.DirectionalShadowMode = SchattenStufe == "niedrig" ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
+			sonne.DirectionalShadowMode = SchattenStufe == "niedrig" || Kamera.Abstand > 120 ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
 		}
 	}
 
