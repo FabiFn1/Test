@@ -90,7 +90,7 @@ public sealed partial class Sim
 		if (fundN is JsonArray fu) for (int i = 0; i + 1 < fu.Count; i += 2) W.F[fu[i].GetValue<int>()] = (byte)fu[i + 1].GetValue<int>();
 		if (oreN is JsonArray or) for (int i = 0; i + 1 < or.Count; i += 2) W.Amt[or[i].GetValue<int>()] = or[i + 1].GetValue<int>();
 		W.PatchTotals();
-		E.Clear(); Array.Clear(grid); nextId = 1; Arb.Clear();
+		E.Clear(); Array.Clear(grid); Array.Clear(gridE); nextId = 1; Arb.Clear();
 		int maxId = 0;
 		foreach (var n in s["es"].AsArray())
 		{

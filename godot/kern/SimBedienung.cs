@@ -139,7 +139,7 @@ public sealed partial class Sim
 		G = new Stand(Daten.ItemId.Length) { frei = opt.frei, schw = opt.schw, seed = opt.seed, tut = opt.frei ? -1 : 0 };
 		foreach (var (i, n) in Daten.StartLager) G.stock[i] = n;
 		WeltNeu();
-		E.Clear(); Array.Clear(grid); nextId = 1; Array.Clear(W.F);
+		E.Clear(); Array.Clear(grid); Array.Clear(gridE); nextId = 1; Array.Clear(W.F);
 		W.GenTer(G.seed, G.carve);
 		Arb.Clear(); Komplexe = new(); KomplexNr = 0; Auftraege = new(); Angebote = new(); Sps = new();
 		int o = OX;

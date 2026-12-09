@@ -106,6 +106,8 @@ public static class Pruefung
 			}
 			double f = 1000.0 / System.Diagnostics.Stopwatch.Frequency / 660;
 			GD.Print($"  parallel: Bänder vorab {par.Zeiten[5]:0.00} · Bänder gesamt {par.Zeiten[0]:0.00} · Weichen {par.Zeiten[1]:0.00} · Maschinen {par.Zeiten[2]:0.00} · Betrieb {par.Zeiten[3]:0.00}");
+			GD.Print($"  der Reihe nach: Bänder {seq.Zeiten[0]:0.00} · Weichen {seq.Zeiten[1]:0.00} · Maschinen {seq.Zeiten[2]:0.00} · Betrieb {seq.Zeiten[3]:0.00} · Bänder {seq.belts.Count}, Weichen {seq.splits.Count}, Maschinen {seq.machines.Count}, ruhend {seq.belts.Count(b => b.sch > 0)}, leer {seq.belts.Count(b => b.it.Count == 0)}");
+			GD.Print($"  je Schritt: Bänder in Phase 2 {par.Zaehl[0]/720} · Übergabeversuche {par.Zaehl[1]/720} · gelungen {par.Zaehl[2]/720} · Weichen in Phase 2 {par.Zaehl[3]/720} · Mitarbeiter {seq.Zeiten[4]:0.00} ms");
 			GD.Print($"720 Schritte: der Reihe nach {tSeq * f:0.00} ms je Schritt, parallel {tPar * f:0.00} ms je Schritt ({System.Environment.ProcessorCount} Kerne)");
 			Pruefe("720 Schritte parallel = der Reihe nach (ganzer Spielstand)", par.Speichern() == seq.Speichern(), true);
 			Pruefe("Teile auf Bändern nach 720 Schritten gleich", par.belts.Sum(b => b.it.Count), seq.belts.Sum(b => b.it.Count));

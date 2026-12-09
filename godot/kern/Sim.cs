@@ -20,6 +20,8 @@ public sealed class Ent
 	public int id, x, y, r, z;
 	public string k;
 	public Bauwerk def;
+	/// <summary>Art als Zahl (schneller als Text vergleichen): siehe Sim.A_*</summary>
+	public byte art;
 	// Zweiphasiger Schritt (siehe Sim.Step): 1 = Teile schon vorab bewegt, alter Stand in altT; pBew/pAkt = vorab bewegt
 	public int pz, pN0, pN1, bi, pFl;
 	public bool pBew, pFlGesetzt;
@@ -79,6 +81,14 @@ public sealed partial class Sim
 	public int nextId = 1;
 	public readonly Dictionary<int, Ent> E = new();
 	public readonly int[] grid = new int[N * N];
+	/// <summary>Dasselbe Raster direkt mit den Bauwerken (spart die Suche im Verzeichnis)</summary>
+	public readonly Ent[] gridE = new Ent[N * N];
+	public const byte A_SONST = 0, A_BAND = 1, A_LEITUNG = 2, A_VERTEILER = 3, A_KREUZUNG = 4, A_GREIFER = 5, A_LANGGREIFER = 6, A_ZENTRALE = 7;
+	static byte ArtVon(string k, Bauwerk d) => d.Band ? (k == "leitung" ? A_LEITUNG : A_BAND) : k switch
+	{
+		"verteiler" or "sortierer" => A_VERTEILER, "kreuzung" => A_KREUZUNG, "greifer" => A_GREIFER,
+		"langgreifer" => A_LANGGREIFER, "zentrale" => A_ZENTRALE, _ => A_SONST
+	};
 	public List<Ent> belts = new(), machines = new(), splits = new(), nodes = new();
 	public Dictionary<string, List<Ent>> byKind = new();
 	public bool dirtyB = true, dirtyK = true, dirtyP = true, dirtyF = true;
@@ -126,19 +136,19 @@ public sealed partial class Sim
 		for (int j = 0; j < s; j++) for (int i = 0; i < s; i++) yield return (x + i, y + j);
 	}
 
-	public Ent At(int x, int y) => x < 0 || y < 0 || x >= N || y >= N ? null : E.GetValueOrDefault(grid[y * N + x]);
+	public Ent At(int x, int y) => (uint)x >= N || (uint)y >= N ? null : gridE[y * N + x];
 	public static bool IsBelt(Ent e) => e != null && e.def.Band;
 
 	public Ent Add(string k, int x, int y, int r, int id = 0)
 	{
 		var d = Daten.K[k];
-		var e = new Ent { id = id > 0 ? id : nextId++, k = k, def = d, x = x, y = y, r = r, z = W.Lv(x, y) };
+		var e = new Ent { id = id > 0 ? id : nextId++, k = k, def = d, art = ArtVon(k, d), x = x, y = y, r = r, z = W.Lv(x, y) };
 		if (d.Band) { e.it = new(); e.cv = 0; }
 		else if (k == "verteiler" || k == "sortierer") e.buf = new();
 		else if (k == "greifer" || k == "langgreifer") e.t = 0;
 		else if (k == "kreuzung") e.lanes = new[] { new List<Weiche>(), new List<Weiche>() };
 		else if (d.S > 1 && k != "zentrale") { e.inv = new int[nItems]; e.outq = new(); e.st = "wait"; }
-		foreach (var (a, b) in Foot(k, x, y)) grid[b * N + a] = e.id;
+		foreach (var (a, b) in Foot(k, x, y)) { grid[b * N + a] = e.id; gridE[b * N + a] = e; }
 		E[e.id] = e;
 		KachelMerken(x - 1, y - 1, x + d.S, y + d.S);
 		dirtyB = dirtyK = dirtyP = true;
@@ -148,7 +158,7 @@ public sealed partial class Sim
 
 	public void Del(Ent e)
 	{
-		foreach (var (a, b) in Foot(e.k, e.x, e.y)) grid[b * N + a] = 0;
+		foreach (var (a, b) in Foot(e.k, e.x, e.y)) { grid[b * N + a] = 0; gridE[b * N + a] = null; }
 		E.Remove(e.id);
 		KachelMerken(e.x - 1, e.y - 1, e.x + e.def.S, e.y + e.def.S);
 		dirtyB = dirtyK = dirtyP = true;
@@ -280,7 +290,7 @@ public sealed partial class Sim
 	// ---------- Transport ----------
 	bool Ins(Ent b, int fromDir, int k)
 	{
-		if ((b.k == "leitung") != Daten.Fluessig[k]) return false;
+		if ((b.art == A_LEITUNG) != Daten.Fluessig[k]) return false;
 		var it = b.it;
 		if (fromDir == b.r || b.cv != 0)
 		{
@@ -312,7 +322,7 @@ public sealed partial class Sim
 			return Ins(e, d, k);
 		}
 		if (h != int.MinValue && h != e.z) return false;
-		if (e.k is "verteiler" or "sortierer")
+		if (e.art == A_VERTEILER)
 		{
 			var l = e.buf; bool vor = WeicheVorDran(e);
 			double letzt = vor && e.pz == 1 && l.Count == e.pN0 ? e.altT[e.pN0 - 1] : l.Count > 0 ? l[^1].t : 1;
@@ -321,7 +331,7 @@ public sealed partial class Sim
 			if (vor) sMerk[e.bi] = 3;
 			return true;
 		}
-		if (e.k == "kreuzung")
+		if (e.art == A_KREUZUNG)
 		{
 			var l = e.lanes[d % 2]; int vorN = d % 2 == 0 ? e.pN0 : e.pN1; bool vor = WeicheVorDran(e);
 			double letzt = vor && e.pz == 1 && l.Count == vorN && vorN > 0 ? e.altT[(d % 2 == 0 ? 0 : e.pN0) + vorN - 1] : l.Count > 0 ? l[^1].t : 1;
@@ -330,7 +340,7 @@ public sealed partial class Sim
 			if (vor) sMerk[e.bi] = 3;
 			return true;
 		}
-		if (e.k == "zentrale") { Deliver(k); return true; }
+		if (e.art == A_ZENTRALE) { Deliver(k); return true; }
 		if (e.inv != null) return Accept(e, k);
 		return false;
 	}
@@ -474,6 +484,7 @@ public sealed partial class Sim
 		for (int i = 0; i < B; i++)
 		{
 			if (bMerk[i] == 0) continue; // nichts zu übergeben und nicht berührt: fertig
+			Zaehl[0]++;
 			curB = i;
 			var b = belts[i];
 			var it = b.it;
@@ -491,8 +502,8 @@ public sealed partial class Sim
 			}
 			if (it[0].t >= 1)
 			{
-				GV = b.def.V;
-				if (Give(b.x + DX[b.r], b.y + DY[b.r], b.r, it[0].k, b.z + (b.sl > 0 ? 1 : 0))) { it.RemoveAt(0); b.fl = 0; }
+				GV = b.def.V; Zaehl[1]++;
+				if (Give(b.x + DX[b.r], b.y + DY[b.r], b.r, it[0].k, b.z + (b.sl > 0 ? 1 : 0))) { it.RemoveAt(0); b.fl = 0; Zaehl[2]++; }
 				else if (!bew) { b.fl = Math.Min(6, b.fl + 1); b.sch = b.fl; }
 				GV = 0;
 			}
@@ -503,7 +514,7 @@ public sealed partial class Sim
 		if (sMerk.Length < S) sMerk = new byte[S * 2];
 		if (Parallel) System.Threading.Tasks.Parallel.For(0, Teilstuecke(S), p => { var (a, z) = Stueck(p, S); for (int i = a; i < z; i++) sMerk[i] = WeicheVorab(splits[i], dt); });
 		else for (int i = 0; i < S; i++) { splits[i].pz = 0; sMerk[i] = 3; }
-		for (int i = 0; i < S; i++) { if (sMerk[i] == 0) continue; curS = i; StepWeiche(splits[i], dt); }
+		for (int i = 0; i < S; i++) { if (sMerk[i] == 0) continue; Zaehl[3]++; curS = i; StepWeiche(splits[i], dt); }
 		curS = int.MaxValue;
 		Zeiten[1] = Zeiten[1] * .9 + Ms(t0) * .1; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
 		foreach (var e in machines) StepMaschine(e, dt);
@@ -516,6 +527,7 @@ public sealed partial class Sim
 
 	/// <summary>Vorab-Phase parallel rechnen (aus = alles strikt der Reihe nach, für den Vergleich in der Prüfung)</summary>
 	public bool Parallel = true;
+	public readonly long[] Zaehl = new long[8];
 	static int Teilstuecke(int n) => Math.Max(1, Math.Min(64, n / 512));
 	static (int, int) Stueck(int p, int n) { int s = Teilstuecke(n); return ((int)((long)n * p / s), (int)((long)n * (p + 1) / s)); }
 
@@ -568,14 +580,14 @@ public sealed partial class Sim
 		e.pz = 0; e.pFlGesetzt = false;
 		if (e.sch > 0) { e.sch--; return 0; }
 		bool geben;
-		if (e.k is "verteiler" or "sortierer")
+		if (e.art == A_VERTEILER)
 		{
 			int n = e.buf.Count; if (n == 0) return 0;
 			var alt = Platz(e, n); for (int i = 0; i < n; i++) alt[i] = e.buf[i].t;
 			e.pN0 = n; e.pBew = WeicheBewegen(e.buf, dt, false); e.pz = 1;
 			geben = e.buf[0].t >= 1;
 		}
-		else if (e.k == "kreuzung")
+		else if (e.art == A_KREUZUNG)
 		{
 			int n0 = e.lanes[0].Count, n1 = e.lanes[1].Count; if (n0 + n1 == 0) return 0;
 			var alt = Platz(e, n0 + n1);
@@ -599,7 +611,7 @@ public sealed partial class Sim
 		e.pz = 0; var alt = e.altT;
 		if (e.it != null && e.buf == null && e.lanes == null) bMerk[e.bi] = 3; else sMerk[e.bi] = 3;
 		if (e.it != null && e.buf == null && e.lanes == null) { for (int i = 0; i < e.pN0; i++) e.it[i].t = alt[i]; return; }
-		if (e.k is "verteiler" or "sortierer") { for (int i = 0; i < e.pN0; i++) e.buf[i].t = alt[i]; return; }
+		if (e.art == A_VERTEILER) { for (int i = 0; i < e.pN0; i++) e.buf[i].t = alt[i]; return; }
 		for (int i = 0; i < e.pN0; i++) e.lanes[0][i].t = alt[i];
 		for (int i = 0; i < e.pN1; i++) e.lanes[1][i].t = alt[e.pN0 + i];
 	}
@@ -610,7 +622,7 @@ public sealed partial class Sim
 		if (e.pz == 1 && e.pFlGesetzt) { e.fl = e.pFl; e.pFlGesetzt = false; } // Ruhezähler aus Phase 1 zurück: jetzt wird ganz verbucht
 		if (e.sch > 0) { e.sch--; return; }
 		bool akt = false;
-		if (e.k is "verteiler" or "sortierer")
+		if (e.art == A_VERTEILER)
 		{
 			if (e.pz == 1) { e.pz = 0; akt = e.pBew; if (e.buf.Count > e.pN0 && WeicheBewegen(e.buf, dt, false, e.pN0)) akt = true; }
 			else { if (e.buf.Count == 0) return; akt = WeicheBewegen(e.buf, dt, false); }
@@ -642,17 +654,17 @@ public sealed partial class Sim
 			}
 			if (akt) e.fl = 0; else { e.fl = Math.Min(6, e.fl + 1); e.sch = e.fl; }
 		}
-		else if (e.k is "greifer" or "langgreifer")
+		else if (e.art is A_GREIFER or A_LANGGREIFER)
 		{
 			e.t += dt;
 			if (e.t < .55 * e.gt) return;
-			int d = e.r, R = e.k == "langgreifer" ? 2 : 1;
+			int d = e.r, R = e.art == A_LANGGREIFER ? 2 : 1;
 			if (e.h < 0)
 			{
 				var s = At(e.x - DX[d] * R, e.y - DY[d] * R);
 				if (s != null && s.z == e.z)
 				{
-					if (IsBelt(s) && s.k == "leitung") { }
+					if (s.art == A_LEITUNG) { }
 					else if (IsBelt(s))
 					{
 						if (e.f >= 0) { int j = -1; for (int q = 0; q < s.it.Count; q++) if (s.it[q].k == e.f && s.it[q].t > .2) { j = q; break; } if (j >= 0) { e.h = s.it[j].k; s.it.RemoveAt(j); } }
