@@ -36,6 +36,26 @@ uniform sampler2D fels : source_color, filter_linear_mipmap_anisotropic, repeat_
 varying vec3 wp;
 varying vec3 wn;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = NORMAL; }
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// ein kurzer, zur Spitze schmaler werdender Halm je Zelle, zufällig gedreht und versetzt
+float halm(vec2 q) {
+	vec2 id = floor(q), f = fract(q) - 0.5;
+	float a = h21(id) * 6.2832;
+	vec2 d = vec2(cos(a), sin(a));
+	vec2 p = f - (vec2(h21(id + 3.1), h21(id + 7.7)) - 0.5) * 0.3;
+	float t = clamp(dot(p, d), -0.32, 0.32);
+	float w = 0.07 * (0.2 + 0.8 * (0.32 - t) / 0.64);
+	return (1.0 - smoothstep(w * 0.45, w, length(p - d * t))) * (0.55 + 0.45 * h21(id + 17.3));
+}
+// Halmteppich in zwei Größen; wird zur Ferne hin (Zellen kleiner als wenige Pixel) zum Mittelwert ausgeblendet
+float halme(vec2 x) {
+	vec2 q1 = x * 10.0, q2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * x * 23.0;
+	float s1 = 1.0 - smoothstep(0.12, 0.35, length(fwidth(q1)));
+	float s2 = 1.0 - smoothstep(0.12, 0.35, length(fwidth(q2)));
+	float b1 = max(max(halm(q1), halm(q1 + vec2(0.5, 0.37))), halm(q1 * 1.13 + vec2(0.21, 0.73)));
+	float b2 = max(max(halm(q2), halm(q2 + vec2(0.31, 0.5))), halm(q2 * 0.89 + vec2(0.66, 0.12)));
+	return mix(0.4, b1, s1) * 0.55 + mix(0.4, b2, s2) * 0.45;
+}
 void fragment() {
 	vec3 b = mix(texture(boden, wp.xz / 3.0).rgb, texture(boden, wp.xz / 11.0 + 0.37).rgb, 0.4);
 	float hell = dot(b, vec3(0.299, 0.587, 0.114)) / 0.3;
@@ -49,7 +69,10 @@ void fragment() {
 	float gruen = smoothstep(0.004, 0.018, COLOR.g - max(COLOR.r, COLOR.b));
 	float fein = texture(boden, wp.xz * 1.7 + 0.21).g * 0.6 + texture(boden, wp.xz * 4.3).g * 0.4;
 	vec3 wiese = mix(vec3(0.07, 0.12, 0.035), vec3(0.2, 0.3, 0.08), smoothstep(0.2, 0.5, fein)) * mix(0.75, 1.1, hell * 0.5) * (0.85 + 0.3 * v);
-	farbe = mix(farbe, wiese, gruen * 0.7 * (1.0 - kante0));
+	// Halmmuster: dunkle Lücken am Grund, helle gelbgrüne Halme in der Farbe der Büschel
+	float hm = halme(wp.xz);
+	wiese = mix(vec3(0.07, 0.13, 0.03) * (0.85 + 0.3 * v), mix(vec3(0.17, 0.29, 0.06), vec3(0.3, 0.42, 0.1), fein), smoothstep(0.05, 0.75, hm));
+	farbe = mix(farbe, wiese, gruen * 0.85 * (1.0 - kante0));
 	// Steilkanten: Fels von der Seite
 	float kante = 1.0 - smoothstep(0.3, 0.7, wn.y);
 	vec3 f = texture(fels, vec2(wp.x + wp.z, wp.y) / 2.5).rgb * 0.75;
