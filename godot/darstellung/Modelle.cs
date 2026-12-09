@@ -18,6 +18,7 @@ public static class Modelle
 {
 	static readonly Dictionary<string, Modell> cache = new();
 	static ShaderMaterial bandMat, bandStill;
+	static bool globalAngelegt;
 	static StandardMaterial3D rahmenMat;
 	static readonly Dictionary<string, Color> farben = new()
 	{
@@ -40,7 +41,50 @@ public static class Modelle
 		return a;
 	}
 
-	public static StandardMaterial3D AtlasMaterial(string name)
+	static Shader atlasShader;
+	/// <summary>Atlas-Teile mit ruhigen, klaren PBR-Werten: Metall (aus der ORM-Textur) satiniert dunkel-stählern (M 0.8 / R 0.35),
+	/// farbige Gehäuse lackiert (M 0.15 / R 0.4), helles unbuntes Grau als Beton (R 0.85, Fugen auf Oberseiten je Feld)</summary>
+	public static Material AtlasMaterial(string name)
+	{
+		atlasShader ??= new Shader
+		{
+			Code = @"shader_type spatial;
+render_mode cull_back;
+uniform sampler2D farbe : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D orm : filter_linear_mipmap_anisotropic;
+uniform sampler2D normale : hint_normal, filter_linear_mipmap_anisotropic;
+varying vec3 wp; varying vec3 wn;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
+void fragment() {
+	vec3 a = texture(farbe, UV).rgb * 1.08;
+	vec3 o = texture(orm, UV).rgb;
+	float metall = smoothstep(0.35, 0.65, o.b);
+	float mx = max(a.r, max(a.g, a.b)), mn = min(a.r, min(a.g, a.b));
+	float beton = (1.0 - metall) * (1.0 - smoothstep(0.05, 0.12, mx - mn)) * smoothstep(0.22, 0.38, mx);
+	// Stahl dunkler und ruhiger, Lack sauber, Beton hell und gleichmäßig
+	vec3 stahl = a * 0.75;
+	vec3 albedo = mix(a, stahl, metall);
+	albedo = mix(albedo, mix(vec3(dot(a, vec3(0.33))), vec3(0.62, 0.62, 0.6), 0.55), beton);
+	// Betonfugen: auf nach oben zeigenden Flächen eine feine Linie je Feldgrenze
+	vec2 f = abs(fract(wp.xz + 0.5) - 0.5);
+	float fuge = (1.0 - smoothstep(0.0, 0.025, min(f.x, f.y))) * beton * smoothstep(0.8, 0.95, wn.y);
+	albedo *= 1.0 - fuge * 0.45;
+	ALBEDO = albedo;
+	METALLIC = mix(mix(0.15, 0.8, metall), 0.0, beton);
+	ROUGHNESS = mix(mix(0.4, 0.35, metall), 0.85, beton);
+	NORMAL_MAP = texture(normale, UV).rgb;
+	NORMAL_MAP_DEPTH = mix(0.6, 0.25, beton);
+	AO = o.r; AO_LIGHT_AFFECT = 0.2;
+}"
+		};
+		var sm = new ShaderMaterial { Shader = atlasShader };
+		sm.SetShaderParameter("farbe", GD.Load<Texture2D>($"res://modelle/{name}_farbe.jpg"));
+		sm.SetShaderParameter("orm", GD.Load<Texture2D>($"res://modelle/{name}_orm.jpg"));
+		sm.SetShaderParameter("normale", GD.Load<Texture2D>($"res://modelle/{name}_normal.jpg"));
+		return sm;
+	}
+
+	public static StandardMaterial3D AtlasMaterialAlt(string name)
 	{
 		var m = new StandardMaterial3D
 		{
@@ -61,7 +105,7 @@ public static class Modelle
 	{
 		if (laeuft && bandMat != null) return bandMat;
 		if (!laeuft && bandStill != null) return bandStill;
-		if (!RenderingServer.GlobalShaderParameterGetList().Contains("band_fern_ab")) RenderingServer.GlobalShaderParameterAdd("band_fern_ab", RenderingServer.GlobalShaderParameterType.Float, 1e6f);
+		if (!globalAngelegt) { globalAngelegt = true; RenderingServer.GlobalShaderParameterAdd("band_fern_ab", RenderingServer.GlobalShaderParameterType.Float, 1e6f); }
 		var s = new Shader
 		{
 			Code = @"shader_type spatial;
@@ -102,9 +146,11 @@ void fragment() {
 			case "BandStill": return BandMaterial(false);
 			case "Rahmen":
 				// Farbe je Bandstufe kommt als Instanzfarbe
-				return rahmenMat ??= new StandardMaterial3D { VertexColorUseAsAlbedo = true, AlbedoColor = new Color(1, 1, 1), Roughness = .45f, Metallic = .5f };
+				return rahmenMat ??= new StandardMaterial3D { VertexColorUseAsAlbedo = true, AlbedoColor = new Color(1, 1, 1), Roughness = .38f, Metallic = .7f };
 		}
-		var m = new StandardMaterial3D { AlbedoColor = farben.GetValueOrDefault(teil, new Color(.5f, .5f, .5f)), Roughness = .5f, Metallic = .3f };
+		// Stahl satiniert, Lacke sauber
+		bool stahl = teil is "Stahl_Verzinkt" or "Lack_Dunkel";
+		var m = new StandardMaterial3D { AlbedoColor = farben.GetValueOrDefault(teil, new Color(.5f, .5f, .5f)), Roughness = stahl ? .35f : .4f, Metallic = stahl ? .8f : .15f };
 		if (teil == "Glut") { m.EmissionEnabled = true; m.Emission = new Color(1, .4f, .08f); m.EmissionEnergyMultiplier = 3; }
 		return m;
 	}

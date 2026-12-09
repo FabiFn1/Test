@@ -40,10 +40,16 @@ void fragment() {
 	vec3 b = mix(texture(boden, wp.xz / 3.0).rgb, texture(boden, wp.xz / 11.0 + 0.37).rgb, 0.4);
 	float hell = dot(b, vec3(0.299, 0.587, 0.114)) / 0.3;
 	vec3 farbe = COLOR.rgb * mix(1.0, hell, 0.6) * 0.8;
+	float kante0 = 1.0 - smoothstep(0.3, 0.7, wn.y);
 	// weiche großflächige Übergänge: trockene Erde, Moos, sattes Gras
 	float n1 = texture(boden, wp.xz / 53.0 + 0.71).g, n2 = texture(boden, wp.xz / 131.0 + 0.13).r;
 	float v = smoothstep(0.3, 0.7, n1 * 0.55 + n2 * 0.65);
 	farbe *= mix(vec3(1.1, 0.96, 0.84), vec3(0.88, 1.07, 0.86), v);
+	// feine Wiesenstruktur: auf grünlichem Boden kleine Grastupfer, damit zwischen den Büscheln keine kahlen Flächen bleiben
+	float gruen = smoothstep(0.004, 0.018, COLOR.g - max(COLOR.r, COLOR.b));
+	float fein = texture(boden, wp.xz * 1.7 + 0.21).g * 0.6 + texture(boden, wp.xz * 4.3).g * 0.4;
+	vec3 wiese = mix(vec3(0.07, 0.12, 0.035), vec3(0.2, 0.3, 0.08), smoothstep(0.2, 0.5, fein)) * mix(0.75, 1.1, hell * 0.5) * (0.85 + 0.3 * v);
+	farbe = mix(farbe, wiese, gruen * 0.7 * (1.0 - kante0));
 	// Steilkanten: Fels von der Seite
 	float kante = 1.0 - smoothstep(0.3, 0.7, wn.y);
 	vec3 f = texture(fels, vec2(wp.x + wp.z, wp.y) / 2.5).rgb * 0.75;

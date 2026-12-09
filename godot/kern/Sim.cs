@@ -121,7 +121,10 @@ public sealed partial class Sim
 	{
 		const int K = 64, NK = N / K;
 		for (int y = Math.Max(0, y0) / K; y <= Math.Min(N - 1, y1) / K; y++)
-			for (int x = Math.Max(0, x0) / K; x <= Math.Min(N - 1, x1) / K; x++) { Kacheln.Add(y * NK + x); KachelnNatur.Add(y * NK + x); }
+			for (int x = Math.Max(0, x0) / K; x <= Math.Min(N - 1, x1) / K; x++) Kacheln.Add(y * NK + x);
+		// Natur hält 4 Felder Abstand zu Bauwerken: auch Nachbarkacheln im Umkreis neu verteilen
+		for (int y = Math.Max(0, y0 - 4) / K; y <= Math.Min(N - 1, y1 + 4) / K; y++)
+			for (int x = Math.Max(0, x0 - 4) / K; x <= Math.Min(N - 1, x1 + 4) / K; x++) KachelnNatur.Add(y * NK + x);
 	}
 
 	readonly int nItems;

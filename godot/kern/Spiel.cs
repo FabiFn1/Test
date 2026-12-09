@@ -72,6 +72,8 @@ public partial class Spiel : Node3D
 	public override void _Ready()
 	{
 		var args = OS.GetCmdlineUserArgs();
+		// Kantenglättung: MSAA 2× für Geometriekanten (Träger, Geländer, Bänder) plus TAA gegen Flimmern feiner Details und Alpha-Kanten
+		var vp = GetViewport(); vp.Msaa3D = Viewport.Msaa.Msaa2X; vp.UseTaa = true; vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled;
 		if (args.Contains("--pruefung")) { int f = Pruefung.Lauf(); GetTree().Quit(f == 0 ? 0 : 1); return; }
 		ProcessPriority = -100; // vor allen anderen Knoten: erst auf die Simulation warten, dann lesen
 		RenderingServer.FramePreDraw += StarteSim;
@@ -140,7 +142,8 @@ public partial class Spiel : Node3D
 		};
 		umgebung = new WorldEnvironment { Environment = env };
 		AddChild(umgebung);
-		sonne = new DirectionalLight3D { Rotation = new Vector3(Mathf.DegToRad(-48), Mathf.DegToRad(-35), 0), LightEnergy = 1.4f, ShadowEnabled = true };
+		// enge Schatten an schmalen Bauteilen: kleiner Versatz, Übergänge zwischen den PSSM-Stufen weich überblendet
+		sonne = new DirectionalLight3D { Rotation = new Vector3(Mathf.DegToRad(-48), Mathf.DegToRad(-35), 0), LightEnergy = 1.4f, ShadowEnabled = true, ShadowBias = .04f, ShadowNormalBias = 1.1f, DirectionalShadowBlendSplits = true };
 		AddChild(sonne);
 		mond = new DirectionalLight3D { LightColor = new Color(.55f, .65f, 1f), LightEnergy = 0, ShadowEnabled = false };
 		AddChild(mond);
@@ -234,6 +237,8 @@ public partial class Spiel : Node3D
 		Uhr("Bauwerke.ArbeiterZeichnen");
 		Gras.Sichtbar(ich || Kamera.Abstand < 22, mitte);
 		Uhr("Gras.Sichtbar");
+		Atmosphaere.NebelHoehe = ich ? 1 : Math.Clamp(1 - (Kamera.Abstand - 50) / 220f, .12f, 1);
+		umgebung.Environment.FogAerialPerspective = ich ? .35f : .35f * Atmosphaere.NebelHoehe;
 		Atmosphaere.Takt(dt, Nacht, ich ? Ich.Cam.GlobalPosition : Kamera.GlobalPosition, umgebung.Environment, himmel, sonne);
 		Uhr("Atmosphaere.Takt");
 		Verschleiss.Takt(zeit, (float)dt, auge, ich || Kamera.Abstand < 90);
@@ -258,7 +263,7 @@ public partial class Spiel : Node3D
 			float h = Kamera.Abstand;
 			sonne.DirectionalShadowMaxDistance = h <= 120 ? Math.Clamp(h * (SchattenStufe == "hoch" ? 2.2f : 1.4f), 40, 260) : Math.Max(90, (SchattenStufe == "hoch" ? 260 : 160) - (h - 120) * .3f);
 			sonne.DirectionalShadowSplit1 = .1f; sonne.DirectionalShadowSplit2 = .2f; sonne.DirectionalShadowSplit3 = .5f;
-			sonne.DirectionalShadowMode = Kamera.Abstand > 220 || SchattenStufe == "niedrig" ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
+			sonne.DirectionalShadowMode = SchattenStufe == "niedrig" ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
 		}
 	}
 

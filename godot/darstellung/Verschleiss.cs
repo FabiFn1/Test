@@ -10,7 +10,9 @@ namespace Schichtwerk;
 public partial class Verschleiss : Node3D
 {
 	Spiel spiel;
-	MultiMeshInstance3D lampen, funken, rauch;
+	MultiMeshInstance3D lampen, funken, rauch, anschluesse;
+	const int ANSCHL = 1600;
+	int anschlBild;
 	const float WEIT = 80;
 	const int LAMPEN = 600, FUNKEN = 480, RAUCH = 260;
 	readonly Vector3[] fP = new Vector3[FUNKEN], fV = new Vector3[FUNKEN]; readonly float[] fT = new float[FUNKEN];
@@ -32,6 +34,11 @@ public partial class Verschleiss : Node3D
 			BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, BillboardKeepScale = true, AlbedoTexture = Wolke(), DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
 		};
 		rauch = Gruppe(new QuadMesh { Size = new Vector2(1, 1) }, qualm, RAUCH);
+		// Signalfarben an den Maschinenwänden: Ausgang orange, Eingänge (hineinlaufende Bänder) grün
+		anschluesse = Gruppe(new BoxMesh { Size = new Vector3(.62f, .2f, .05f) }, new ShaderMaterial { Shader = new Shader { Code = @"shader_type spatial;
+varying vec3 c;
+void vertex() { c = COLOR.rgb; }
+void fragment() { ALBEDO = c; EMISSION = c * 0.6; ROUGHNESS = 0.4; METALLIC = 0.1; }" } }, ANSCHL);
 		for (int i = 0; i < FUNKEN; i++) fT[i] = -1;
 		for (int i = 0; i < RAUCH; i++) rT[i] = -1;
 	}
@@ -68,7 +75,7 @@ public partial class Verschleiss : Node3D
 
 	public void Takt(double zeit, float dt, Vector3 auge, bool sichtbar)
 	{
-		lampen.Visible = funken.Visible = rauch.Visible = sichtbar;
+		lampen.Visible = funken.Visible = rauch.Visible = anschluesse.Visible = sichtbar;
 		if (!sichtbar) return;
 		var sim = spiel.Sim; var atmo = spiel.Atmosphaere;
 		nah.Clear();
@@ -77,6 +84,7 @@ public partial class Verschleiss : Node3D
 			float s = e.def.S, dx = e.x + s / 2 - auge.X, dz = e.y + s / 2 - auge.Z;
 			if (dx * dx + dz * dz < WEIT * WEIT) { nah.Add(e); if (nah.Count >= LAMPEN) break; }
 		}
+		if (anschlBild++ % 20 == 0) Anschluesse(sim);
 		var lm = lampen.Multimesh; lm.VisibleInstanceCount = nah.Count;
 		for (int i = 0; i < nah.Count; i++)
 		{
@@ -117,6 +125,38 @@ public partial class Verschleiss : Node3D
 			rm.SetInstanceColor(nr, new Color(.09f, .085f, .08f, (1 - t) * .55f * Math.Min(1, t * 6))); nr++;
 		}
 		rm.VisibleInstanceCount = nr;
+	}
+
+	static readonly Color ORANGE = new(1f, .42f, .04f), GRUEN = new(.15f, .85f, .2f);
+	void Anschluesse(Sim sim)
+	{
+		var mm = anschluesse.Multimesh; int n = 0;
+		void Marke(Ent e, int d, int fx, int fy, Color c)
+		{
+			if (n >= ANSCHL) return;
+			// Mitte der Wand zwischen Maschine und Anschlussfeld, knapp außen, auf Bandhöhe
+			var p = new Vector3(fx + .5f - Welt.DX[d] * .5f + Welt.DX[d] * .03f, Welt.YL(e.z) + .32f, fy + .5f - Welt.DY[d] * .5f + Welt.DY[d] * .03f);
+			mm.SetInstanceTransform(n, new Transform3D(new Basis(Vector3.Up, d % 2 == 0 ? Mathf.Pi / 2 : 0), p));
+			mm.SetInstanceColor(n, c); n++;
+		}
+		foreach (var e in nah)
+		{
+			if (e.k is "solar" or "generator") continue;
+			int s = e.def.S;
+			var o = Sim.OutTile(e.k, e.x, e.y, e.r);
+			if (e.outq != null) Marke(e, o.d, o.x, o.y, ORANGE);
+			// Umfang absuchen: Bänder, die in die Maschine zeigen
+			for (int k = 0; k < 4 * s; k++)
+			{
+				int side = k / s, j = k % s, x, y;
+				if (side == 0) { x = e.x + j; y = e.y - 1; } else if (side == 1) { x = e.x + s; y = e.y + j; } else if (side == 2) { x = e.x + j; y = e.y + s; } else { x = e.x - 1; y = e.y + j; }
+				var b = sim.At(x, y);
+				if (b == null || !Sim.IsBelt(b)) continue;
+				int tx = x + Welt.DX[b.r], ty = y + Welt.DY[b.r];
+				if (tx >= e.x && tx < e.x + s && ty >= e.y && ty < e.y + s && !(x == o.x && y == o.y)) Marke(e, (b.r + 2) % 4, x, y, GRUEN);
+			}
+		}
+		mm.VisibleInstanceCount = n;
 	}
 
 	void Funken(Vector3 p, int n)

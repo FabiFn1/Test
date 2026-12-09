@@ -131,6 +131,32 @@ void fragment() {
 		var w = sim.W;
 		var L = new Dictionary<string, List<Transform3D>>();
 		void Put(string art, Transform3D t) { if (!L.TryGetValue(art, out var l)) L[art] = l = new(); l.Add(t); }
+		// Abstand (in Feldern, gekappt bei 5) zum nächsten Bauwerk: Bäume brauchen 4, Büsche und Felsen 2 Felder Luft,
+		// damit keine Krone in Bänder oder Maschinen wächst
+		const int RAND = 5, KR = K + 2 * RAND;
+		var ab = new byte[KR * KR];
+		for (int j = 0; j < KR; j++)
+			for (int i = 0; i < KR; i++)
+			{
+				int gx = kx * K - RAND + i, gy = ky * K - RAND + j;
+				bool bau = gx >= 0 && gy >= 0 && gx < N && gy < N && sim.grid[gy * N + gx] != 0;
+				ab[j * KR + i] = bau ? (byte)0 : (byte)RAND;
+			}
+		// Chebyshev-Abstand: zwei Durchläufe
+		for (int j = 0; j < KR; j++) for (int i = 0; i < KR; i++)
+			{
+				int v = ab[j * KR + i];
+				if (i > 0) v = Math.Min(v, ab[j * KR + i - 1] + 1); if (j > 0) v = Math.Min(v, ab[(j - 1) * KR + i] + 1);
+				if (i > 0 && j > 0) v = Math.Min(v, ab[(j - 1) * KR + i - 1] + 1); if (i < KR - 1 && j > 0) v = Math.Min(v, ab[(j - 1) * KR + i + 1] + 1);
+				ab[j * KR + i] = (byte)v;
+			}
+		for (int j = KR - 1; j >= 0; j--) for (int i = KR - 1; i >= 0; i--)
+			{
+				int v = ab[j * KR + i];
+				if (i < KR - 1) v = Math.Min(v, ab[j * KR + i + 1] + 1); if (j < KR - 1) v = Math.Min(v, ab[(j + 1) * KR + i] + 1);
+				if (i < KR - 1 && j < KR - 1) v = Math.Min(v, ab[(j + 1) * KR + i + 1] + 1); if (i > 0 && j < KR - 1) v = Math.Min(v, ab[(j + 1) * KR + i - 1] + 1);
+				ab[j * KR + i] = (byte)v;
+			}
 		for (int y = ky * K; y < ky * K + K; y++)
 			for (int x = kx * K; x < kx * K + K; x++)
 			{
@@ -142,6 +168,7 @@ void fragment() {
 				double dz = Math.Sqrt((x - CX) * (x - CX) + (y - CX) * (y - CX));
 				if (dz < 36) continue;
 				float n = rausch[i];
+				int abstand = ab[(y - ky * K + RAND) * KR + (x - kx * K + RAND)];
 				float hBoden = YL(w.Ter[i]);
 				// Wald: dichte Tannen, am Rand Laubbäume und Büsche (dichter als früher, wie in der HTML-Fassung)
 				bool amWasser = w.Ter[i - 1] == 0 || w.Ter[i + 1] == 0 || w.Ter[i - N] == 0 || w.Ter[i + N] == 0;
@@ -157,21 +184,22 @@ void fragment() {
 					continue;
 				}
 				// Felsen: um Erzfelder gehäuft, sonst vereinzelt im Wald
-				if ((amErz && r1 < .09f) || (n > .55f && r1 > .985f) || r1 > .9985f)
+				if (abstand >= 2 && ((amErz && r1 < .09f) || (n > .55f && r1 > .985f) || r1 > .9985f))
 				{
 					float s = .25f + r2 * (amErz ? .55f : .9f);
 					var bf = new Basis(new Vector3(r2 - .5f, 1, r3 - .5f).Normalized(), r1 * 50).Scaled(new Vector3(s * (1 + r3 * .6f), s * (.6f + r2 * .5f), s));
 					Put("fels", new Transform3D(bf, new Vector3(x + .5f, hBoden - .1f * s, y + .5f)));
 					continue;
 				}
-				if (n > .56f && r1 < .62f)
+				if (abstand < 2) continue;
+				if (n > .56f && r1 < .62f && abstand >= 3)
 				{
 					float s = .36f + r2 * .34f, px = x + .2f + r2 * .6f, pz = y + .2f + ((h >> 7) & 255) / 255f * .6f;
 					var b = new Basis(Vector3.Up, r1 * 40).Scaled(new Vector3(s, s, s));
 					Put("nadel", new Transform3D(b, new Vector3(px, hBoden + 3.4f * s, pz)));
 					Put("stamm", new Transform3D(b, new Vector3(px, hBoden + .8f * s, pz)));
 				}
-				else if (n > .49f && r1 < .1f)
+				else if (n > .49f && r1 < .1f && abstand >= 4)
 				{
 					float s = .75f + r2 * .7f, px = x + .2f + r2 * .6f, pz = y + .5f;
 					var b = new Basis(Vector3.Up, r1 * 60).Scaled(new Vector3(s, s, s));
