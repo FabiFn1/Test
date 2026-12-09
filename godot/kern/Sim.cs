@@ -17,7 +17,8 @@ public sealed class SimZufall
 	public int Next(int n) => (int)((Naechste() >> 33) % (ulong)n);
 }
 
-public sealed class Teil { public double t; public int k; public Teil(double t, int k) { this.t = t; this.k = k; } }
+/// <summary>Teil auf einem Band: als Struktur, damit die Teile eines Bandes dicht hintereinander im Speicher liegen (schneller als einzelne Objekte)</summary>
+public struct Teil { public double t; public int k; public Teil(double t, int k) { this.t = t; this.k = k; } }
 public sealed class Weiche { public int k, d; public double t, v; }
 public sealed class Netz { public double gen, dem, sat = 1; }
 public sealed class Kennzahl { public double r, w, d, g, b; }
@@ -548,7 +549,7 @@ public sealed partial class Sim
 		bool bew = false; double mx = ab > 0 ? sp[ab - 1].t - Daten.Gap : 1;
 		for (int i = ab; i < sp.Length; i++)
 		{
-			var q = sp[i];
+			ref var q = ref sp[i];
 			if (q.t < mx) { q.t = Math.Min(q.t + v, mx); bew = true; }
 			mx = q.t - Daten.Gap;
 		}
@@ -621,7 +622,7 @@ public sealed partial class Sim
 	{
 		e.pz = 0; var alt = e.altT;
 		if (e.it != null && e.buf == null && e.lanes == null) bMerk[e.bi] = 3; else sMerk[e.bi] = 3;
-		if (e.it != null && e.buf == null && e.lanes == null) { for (int i = 0; i < e.pN0; i++) e.it[i].t = alt[i]; return; }
+		if (e.it != null && e.buf == null && e.lanes == null) { var sp = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(e.it); for (int i = 0; i < e.pN0; i++) sp[i].t = alt[i]; return; }
 		if (e.art == A_VERTEILER) { for (int i = 0; i < e.pN0; i++) e.buf[i].t = alt[i]; return; }
 		for (int i = 0; i < e.pN0; i++) e.lanes[0][i].t = alt[i];
 		for (int i = 0; i < e.pN1; i++) e.lanes[1][i].t = alt[e.pN0 + i];

@@ -380,7 +380,7 @@ public partial class Spiel : Node3D
 		{
 			var z0 = Sim.Zentrale; int aus = Daten.Item["ausschuss"];
 			foreach (var e in Sim.machines) if (Math.Abs(e.x - z0.x) < 60 && Math.Abs(e.y - z0.y) < 60 && Sim.Wears(e)) { e.hp = .08 + (e.id % 9) * .07; if (e.id % 11 == 0) e.kaputt = true; }
-			foreach (var b in Sim.belts) if (Math.Abs(b.x - z0.x) < 60 && Math.Abs(b.y - z0.y) < 60) for (int i = 0; i < b.it.Count; i++) if ((b.id + i) % 4 == 0) b.it[i].k = aus;
+			foreach (var b in Sim.belts) if (Math.Abs(b.x - z0.x) < 60 && Math.Abs(b.y - z0.y) < 60) for (int i = 0; i < b.it.Count; i++) if ((b.id + i) % 4 == 0) b.it[i] = new Teil(b.it[i].t, aus);
 		}
 		// Nur für Vorführbilder: kleine Ausschuss-Sortierung neben der Zentrale (Band mit Ausschuss → Sortierer → Recycler, gute Teile zur Seite)
 		if (args.Contains("--sortier-schau"))

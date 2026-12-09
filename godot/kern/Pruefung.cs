@@ -110,6 +110,9 @@ public static class Pruefung
 			GD.Print($"  je Schritt: Bänder in Phase 2 {par.Zaehl[0]/720} · Übergabeversuche {par.Zaehl[1]/720} · gelungen {par.Zaehl[2]/720} · Weichen in Phase 2 {par.Zaehl[3]/720} · Mitarbeiter {seq.Zeiten[4]:0.00} ms");
 			GD.Print($"720 Schritte: der Reihe nach {tSeq * f:0.00} ms je Schritt, parallel {tPar * f:0.00} ms je Schritt ({System.Environment.ProcessorCount} Kerne)");
 			Pruefe("720 Schritte parallel = der Reihe nach (ganzer Spielstand)", par.Speichern() == seq.Speichern(), true);
+			// Referenz: Prüfsumme des Spielstands nach 720 Schritten. Ändert sich das Spielverhalten absichtlich, hier neu eintragen.
+			string summe = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(seq.Speichern())))[..16];
+			Pruefe("Spielstand nach 720 Schritten = Referenz (Prüfsumme)", summe, "F9E7E397445D8368");
 			Pruefe("Teile auf Bändern nach 720 Schritten gleich", par.belts.Sum(b => b.it.Count), seq.belts.Sum(b => b.it.Count));
 		}
 		GD.Print(fehler == 0 ? "Ergebnis: alles gleich" : $"Ergebnis: {fehler} Abweichungen");
