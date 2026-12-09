@@ -34,23 +34,34 @@ public partial class Gras : Node3D
 			Shader = new Shader
 			{
 				Code = @"shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 uniform sampler2D farbe : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D alpha : filter_linear_mipmap;
+uniform vec3 wurzel : source_color = vec3(0.16, 0.24, 0.07);
+uniform vec3 spitze : source_color = vec3(0.62, 0.74, 0.26);
+varying float hoch;
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	float w = sin(TIME * 1.6 + wp.x * 0.31 + wp.z * 0.23) * 0.6 + sin(TIME * 2.7 + wp.x * 0.9 - wp.z * 0.4) * 0.3;
-	float h = UV2.x;
-	// Wie der Boden beleuchten: Halme haben keine sinnvolle Flächennormale
-	NORMAL = vec3(0.0, 1.0, 0.0);
-	VERTEX.x += w * 0.13 * h * h;
-	VERTEX.z += w * 0.07 * h * h;
+	// Wind: langsame Böen, die über die Wiese wandern, plus feines Zittern
+	float boe = sin(TIME * 0.7 + wp.x * 0.05 + wp.z * 0.035) * 0.5 + 0.5;
+	float w = (sin(TIME * 1.6 + wp.x * 0.31 + wp.z * 0.23) * 0.6 + sin(TIME * 2.7 + wp.x * 0.9 - wp.z * 0.4) * 0.3) * (0.45 + boe * 0.75);
+	float h = UV2.x; hoch = h;
+	// Halme haben keine sinnvolle Flächennormale: nach oben, an der Spitze leicht zur Seite (weicheres Licht)
+	NORMAL = normalize(vec3(VERTEX.x * 0.6 * h, 1.0, VERTEX.z * 0.6 * h));
+	VERTEX.x += w * 0.14 * h * h;
+	VERTEX.z += w * 0.08 * h * h;
 }
 void fragment() {
-	ALBEDO = texture(farbe, UV).rgb * vec3(2.0, 2.3, 1.7);
+	vec3 t = texture(farbe, UV).rgb;
+	float hell = clamp(dot(t, vec3(0.3, 0.59, 0.11)) * 2.2, 0.55, 1.25);
+	// Verlauf von dunkler Wurzel zu hellem sonnengelb-grünem Halm, die Textur liefert nur noch die Zeichnung
+	ALBEDO = mix(wurzel, spitze, smoothstep(0.0, 1.0, hoch)) * hell;
 	ALPHA = texture(alpha, UV).g;
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
-	ROUGHNESS = 0.9;
+	ROUGHNESS = 0.95;
+	// etwas Licht scheint durch die Halme
+	BACKLIGHT = vec3(0.25, 0.3, 0.1) * hoch;
+	AO = mix(0.55, 1.0, hoch); AO_LIGHT_AFFECT = 0.3;
 }"
 			}
 		};

@@ -112,12 +112,19 @@ public partial class Spiel : Node3D
 		var env = new Godot.Environment
 		{
 			BackgroundMode = Godot.Environment.BGMode.Sky,
-			Sky = new Sky { SkyMaterial = himmel = new ProceduralSkyMaterial { SkyTopColor = new Color(.25f, .45f, .75f), SkyHorizonColor = new Color(.68f, .76f, .85f), GroundHorizonColor = new Color(.6f, .65f, .68f) } },
+			Sky = new Sky { SkyMaterial = himmel = new ProceduralSkyMaterial { SkyTopColor = new Color(.16f, .36f, .74f), SkyHorizonColor = new Color(.56f, .68f, .84f), GroundHorizonColor = new Color(.6f, .65f, .68f), SkyCurve = .09f, SkyEnergyMultiplier = 1.15f } },
 			AmbientLightSource = Godot.Environment.AmbientSource.Sky, AmbientLightEnergy = .7f,
 			ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
-			TonemapMode = Godot.Environment.ToneMapper.Filmic,
-			SsaoEnabled = true, SsaoRadius = 1.2f,
-			FogEnabled = true, FogLightColor = new Color(.7f, .76f, .84f), FogDensity = .0006f,
+			// AgX: Spitzlichter (Öfen, Lampen, Sonne auf Blech) laufen weich aus statt auszubrennen
+			TonemapMode = Godot.Environment.ToneMapper.Agx, TonemapWhite = 6,
+			// SSAO: Kontaktschatten an Mauern der Zentrale, Maschinenfüßen und Bändern
+			SsaoEnabled = true, SsaoRadius = 1.4f, SsaoIntensity = 2.2f, SsaoPower = 1.6f, SsaoDetail = .6f, SsaoLightAffect = .15f,
+			// dezentes Glühen nur für wirklich helle Stellen (Öfen, Statuslampen, Fenster bei Nacht)
+			GlowEnabled = true, GlowIntensity = .55f, GlowStrength = .9f, GlowBloom = .02f, GlowHdrThreshold = 1.15f, GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Softlight,
+			// leichter Raumnebel in der Ferne (nur zu Fuß und bei hoher Qualität eingeschaltet, siehe _Process)
+			VolumetricFogDensity = .0011f, VolumetricFogAlbedo = new Color(.82f, .86f, .9f), VolumetricFogLength = 160, VolumetricFogDetailSpread = 2.2f,
+			VolumetricFogAnisotropy = .45f, VolumetricFogAmbientInject = .25f, VolumetricFogSkyAffect = 0,
+			FogEnabled = true, FogLightColor = new Color(.7f, .76f, .84f), FogDensity = .0006f, FogSkyAffect = .3f, FogAerialPerspective = .35f,
 		};
 		umgebung = new WorldEnvironment { Environment = env };
 		AddChild(umgebung);
@@ -144,8 +151,8 @@ public partial class Spiel : Node3D
 		var env = umgebung.Environment;
 		env.AmbientLightEnergy = .25f + .45f * tagH;
 		var nachtOben = new Color(.02f, .04f, .09f); var nachtHor = new Color(.06f, .08f, .14f);
-		himmel.SkyTopColor = nachtOben.Lerp(new Color(.25f, .45f, .75f), tagH);
-		himmel.SkyHorizonColor = nachtHor.Lerp(new Color(.68f, .76f, .85f), tagH).Lerp(new Color(.95f, .55f, .35f), rot * .7f);
+		himmel.SkyTopColor = nachtOben.Lerp(new Color(.16f, .36f, .74f), tagH);
+		himmel.SkyHorizonColor = nachtHor.Lerp(new Color(.56f, .68f, .84f), tagH).Lerp(new Color(.95f, .55f, .35f), rot * .7f);
 		env.FogLightColor = new Color(.08f, .1f, .16f).Lerp(new Color(.7f, .76f, .84f), tagH);
 		Nacht = 1 - tagH;
 	}
@@ -221,6 +228,7 @@ public partial class Spiel : Node3D
 		else { autoT += delta; if (autoT > 60) { autoT = 0; Speichern(); } }
 		// Schatten passen sich dem Zoom an: nah fein, fern nur bis zu einer begrenzten Weite (spart in der Fernansicht viel)
 		sonne.ShadowEnabled = SchattenStufe != "aus";
+		umgebung.Environment.VolumetricFogEnabled = ich && SchattenStufe == "hoch";
 		if (ich)
 		{
 			// Augenhöhe: Schatten fein in der Nähe, nicht bis zum Horizont
@@ -351,8 +359,19 @@ public partial class Spiel : Node3D
 		var wz = args.FirstOrDefault(a => a.StartsWith("--werkzeug="));
 		if (wz != null) { var z0 = Sim.Zentrale; Bedienung.WerkzeugSetzen(wz.Substring(11)); Bedienung.Zeiger = (z0.x - 4, z0.y + 8); Kamera.Setze(new Vector3(z0.x - 3, 0, z0.y + 9), 16); }
 		if (args.Contains("--abend")) Sim.G.t = 1440 * .18;
-		for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-		GetViewport().GetTexture().GetImage().SavePng("user://bild" + (args.Contains("--fern") ? "_fern" : args.Contains("--nah") ? "_nah" : "") + ".png");
+		if (args.Contains("--klar")) { Atmosphaere.Typ = "klar"; Atmosphaere.Bis = 1e9; Atmosphaere.Regen = 0; Atmosphaere.Nebel = 0; Atmosphaere.Bewoelkt = .1f; Sim.G.t = 1440 * .05; }
+		// --ich=x,z,gieren,neigen: zu Fuß an eine Stelle (für Bildvergleiche); --ich=wald: an den nächsten Waldrand
+		var ia = args.FirstOrDefault(a => a.StartsWith("--ich="));
+		if (ia != null)
+		{
+			if (!Ich.An) Ich.Einschalten();
+			var z0 = Sim.Zentrale;
+			if (ia == "--ich=wald") { var (wx, wy, gw) = Natur.Waldrand(z0.x, z0.y); Ich.X = wx; Ich.Z = wy; Ich.Gieren = gw; Ich.Neigen = .02f; }
+			else { var v = ia.Substring(6).Split(','); Ich.X = z0.x + float.Parse(v[0], System.Globalization.CultureInfo.InvariantCulture); Ich.Z = z0.y + float.Parse(v[1], System.Globalization.CultureInfo.InvariantCulture); Ich.Gieren = float.Parse(v[2], System.Globalization.CultureInfo.InvariantCulture); Ich.Neigen = v.Length > 3 ? float.Parse(v[3], System.Globalization.CultureInfo.InvariantCulture) : 0; }
+		}
+		for (int i = 0; i < (ia != null ? 70 : 30); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+		var dn = args.FirstOrDefault(a => a.StartsWith("--datei="));
+		GetViewport().GetTexture().GetImage().SavePng(dn != null ? "user://" + dn.Substring(8) + ".png" : "user://bild" + (args.Contains("--fern") ? "_fern" : args.Contains("--nah") ? "_nah" : "") + ".png");
 		GetTree().Quit();
 	}
 }

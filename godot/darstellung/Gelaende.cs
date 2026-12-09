@@ -40,6 +40,10 @@ void fragment() {
 	vec3 b = mix(texture(boden, wp.xz / 3.0).rgb, texture(boden, wp.xz / 11.0 + 0.37).rgb, 0.4);
 	float hell = dot(b, vec3(0.299, 0.587, 0.114)) / 0.3;
 	vec3 farbe = COLOR.rgb * mix(1.0, hell, 0.6) * 0.8;
+	// weiche großflächige Übergänge: trockene Erde, Moos, sattes Gras
+	float n1 = texture(boden, wp.xz / 53.0 + 0.71).g, n2 = texture(boden, wp.xz / 131.0 + 0.13).r;
+	float v = smoothstep(0.3, 0.7, n1 * 0.55 + n2 * 0.65);
+	farbe *= mix(vec3(1.1, 0.96, 0.84), vec3(0.88, 1.07, 0.86), v);
 	// Steilkanten: Fels von der Seite
 	float kante = 1.0 - smoothstep(0.3, 0.7, wn.y);
 	vec3 f = texture(fels, vec2(wp.x + wp.z, wp.y) / 2.5).rgb * 0.75;
@@ -58,12 +62,69 @@ void fragment() {
 		{
 			Mesh = new PlaneMesh { Size = new Vector2(N + 400, N + 400) },
 			Position = new Vector3(N / 2f, -.32f, N / 2f),
-			MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(.05f, .16f, .2f, .82f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = .08f, Metallic = .2f },
+			MaterialOverride = WasserMaterial(),
 			CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
 		};
 		AddChild(wasser);
+		AddChild(Horizont());
 		for (int i = 0; i < neu.Length; i++) { neu[i] = true; felsNeu[i] = true; }
 		sim.AmtGeaendert = i => { if (sim.W.Amt[i] == 0) felsNeu[(i / N / KACHEL) * NK + (i % N) / KACHEL] = true; };
+	}
+
+	/// <summary>Wasser: kleine Wellen (Normalen aus mehreren Sinuswellen), spiegelt den Himmel, am Rand durchsichtiger (Fresnel)</summary>
+	static ShaderMaterial WasserMaterial() => new()
+	{
+		Shader = new Shader
+		{
+			Code = @"shader_type spatial;
+render_mode blend_mix, depth_draw_always, cull_back;
+uniform vec3 tief : source_color = vec3(0.03, 0.11, 0.14);
+uniform vec3 flach : source_color = vec3(0.09, 0.22, 0.24);
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+vec2 welle(vec2 p, vec2 r, float f, float t) { float a = dot(p, r) * f + t; return r * cos(a) * f; }
+void fragment() {
+	vec2 p = wp.xz; float t = TIME;
+	vec2 g = welle(p, normalize(vec2(1.0, 0.3)), 0.9, t * 1.3) * 0.05 + welle(p, normalize(vec2(-0.4, 1.0)), 1.7, t * 1.9) * 0.03
+		+ welle(p, normalize(vec2(0.7, -0.8)), 3.1, t * 2.6) * 0.015 + welle(p, normalize(vec2(-1.0, -0.2)), 0.35, t * 0.8) * 0.06;
+	vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	ALBEDO = mix(flach, tief, 0.6);
+	ROUGHNESS = 0.04; METALLIC = 0.0; SPECULAR = 0.9;
+	ALPHA = mix(0.78, 0.97, fr);
+}"
+		}
+	};
+
+	/// <summary>Sanfte, bewaldet wirkende Hügel hinter dem Kartenrand bis zum Horizont (nur Kulisse, nicht begehbar)</summary>
+	static MeshInstance3D Horizont()
+	{
+		const int S = 24, R = 760; int n = (N + 2 * R) / S;
+		var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
+		static float H(float x, float z)
+		{
+			float d = Math.Max(Math.Max(-x, x - N), Math.Max(-z, z - N));
+			if (d <= 0) return -3;
+			float r = MathF.Sin(x * .011f + 1.3f) * MathF.Cos(z * .013f - .7f) * .5f + .5f;
+			r = r * .65f + (MathF.Sin(x * .031f + z * .017f) * .5f + .5f) * .35f;
+			return -1.5f + Mathf.SmoothStep(30, 320, d) * (18 + 70 * r);
+		}
+		static Color F(float h)
+		{
+			float t = Math.Clamp(h / 70f, 0, 1);
+			return new Color(.13f, .2f, .1f).Lerp(new Color(.24f, .3f, .22f), t);
+		}
+		for (int j = 0; j < n; j++)
+			for (int i = 0; i < n; i++)
+			{
+				float x0 = -R + i * S, z0 = -R + j * S, x1 = x0 + S, z1 = z0 + S;
+				if (x0 >= -S && x1 <= N + S && z0 >= -S && z1 <= N + S) continue; // Karte selbst auslassen
+				Vector3 a = new(x0, H(x0, z0), z0), b = new(x1, H(x1, z0), z0), c = new(x0, H(x0, z1), z1), d = new(x1, H(x1, z1), z1);
+				foreach (var v in new[] { a, b, c, b, d, c }) { st.SetColor(F(v.Y)); st.SetNormal(new Vector3(H(v.X - 2, v.Z) - H(v.X + 2, v.Z), 4, H(v.X, v.Z - 2) - H(v.X, v.Z + 2)).Normalized()); st.AddVertex(v); }
+			}
+		var m = st.Commit();
+		return new MeshInstance3D { Mesh = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 1, CullMode = BaseMaterial3D.CullModeEnum.Disabled } };
 	}
 
 	/// <summary>Kacheln neu bauen, die sich geändert haben (Fundamente) – ein paar je Bild, damit nichts ruckelt</summary>

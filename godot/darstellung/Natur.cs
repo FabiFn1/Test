@@ -13,7 +13,8 @@ public partial class Natur : Node3D
 	Sim sim;
 	const int K = Gelaende.KACHEL, NK = N / K;
 	readonly List<Node3D>[] kacheln = new List<Node3D>[NK * NK];
-	ArrayMesh nadel, stamm, laub, laubS, busch, fernNadel, fernLaub;
+	ArrayMesh nadel, stamm, laub, laubS, busch, fernNadel, fernLaub, schilf;
+	Mesh fels; Material felsMat;
 	float[] rausch;
 	public readonly HashSet<int> Neu = new();
 
@@ -70,6 +71,11 @@ void fragment() {
 		var kugel = new SphereMesh { Radius = 1.2f, Height = 2.2f, RadialSegments = 8, Rings = 4 };
 		fernLaub = new ArrayMesh(); fernLaub.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, kugel.GetMeshArrays());
 		fernLaub.SurfaceSetMaterial(0, new StandardMaterial3D { AlbedoColor = new Color(.16f, .26f, .08f), Roughness = .95f });
+		// Schilf am Wasser: die Grashalme hoch und schmal gestreckt, kühleres Grün
+		var schilfMat = Karte("gras"); schilfMat.Shader = new Shader { Code = schilfMat.Shader.Code.Replace("ALBEDO = texture(farbe, UV).rgb;", "ALBEDO = texture(farbe, UV).rgb * vec3(1.5, 1.6, 1.1);") };
+		schilf = Netz("gras", schilfMat);
+		fels = Modelle.Lade("fels").Netz;
+		felsMat = new StandardMaterial3D { AlbedoTexture = GD.Load<Texture2D>("res://modelle/fels_farbe.jpg"), Roughness = .9f, AlbedoColor = new Color(.85f, .84f, .8f) };
 		rausch = Rauschen(N, 71);
 		for (int i = 0; i < NK * NK; i++) Neu.Add(i);
 	}
@@ -92,6 +98,22 @@ void fragment() {
 		return f;
 	}
 
+	/// <summary>Nächster Waldrand von (cx, cy) aus: Stelle davor und Blickrichtung zum Wald (für Bilder)</summary>
+	public (float x, float z, float gieren) Waldrand(int cx, int cy)
+	{
+		for (int r = 40; r < 400; r += 2)
+			for (int a = 0; a < 64; a++)
+			{
+				float w = a / 64f * Mathf.Tau; int x = cx + (int)(MathF.Cos(w) * r), y = cy + (int)(MathF.Sin(w) * r);
+				if (x < 20 || y < 20 || x >= N - 20 || y >= N - 20) continue;
+				if (rausch[y * N + x] < .66f || sim.grid[y * N + x] != 0) continue;
+				float px = cx + MathF.Cos(w) * (r - 16), pz = cy + MathF.Sin(w) * (r - 16);
+				int pi = (int)pz * N + (int)px; if (sim.W.Ter[pi] < 1 || sim.grid[pi] != 0) continue;
+				return (px, pz, MathF.Atan2(-(x - px), -(y - pz)));
+			}
+		return (cx, cy, 0);
+	}
+
 	public void Aktualisieren()
 	{
 		int budget = 8;
@@ -109,7 +131,7 @@ void fragment() {
 		for (int y = ky * K; y < ky * K + K; y++)
 			for (int x = kx * K; x < kx * K + K; x++)
 			{
-				if (x < 2 || y < 2 || x >= N - 2 || y >= N - 2) continue;
+				if (x < 3 || y < 3 || x >= N - 3 || y >= N - 3) continue;
 				int i = y * N + x;
 				if (w.Ter[i] < 1 || w.Ore[i] != 0 || w.F[i] != 0 || sim.grid[i] != 0) continue;
 				uint h = (uint)(x * 73856093) ^ (uint)(y * 19349663); h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
@@ -118,22 +140,42 @@ void fragment() {
 				if (dz < 36) continue;
 				float n = rausch[i];
 				float hBoden = YL(w.Ter[i]);
-				// Wald: dichte Tannen, am Rand Laubbäume und Büsche
-				if (n > .6f && r1 < .55f)
+				// Wald: dichte Tannen, am Rand Laubbäume und Büsche (dichter als früher, wie in der HTML-Fassung)
+				bool amWasser = w.Ter[i - 1] == 0 || w.Ter[i + 1] == 0 || w.Ter[i - N] == 0 || w.Ter[i + N] == 0;
+				bool amErz = w.Ore[i - 3] != 0 || w.Ore[i + 3] != 0 || w.Ore[i - 3 * N] != 0 || w.Ore[i + 3 * N] != 0 || w.Ore[i - 2 * N - 2] != 0 || w.Ore[i + 2 * N + 2] != 0;
+				float r3 = ((h >> 5) & 1023) / 1024f;
+				if (amWasser && r1 < .6f)
+				{
+					for (int q = 0; q < 2; q++)
+					{
+						float s = .7f + ((r2 + q * .37f) % 1) * .5f;
+						Put("schilf", new Transform3D(new Basis(Vector3.Up, r1 * 30 + q * 2).Scaled(new Vector3(s * .45f, s * 1.5f, s * .45f)), new Vector3(x + .2f + ((r3 + q * .5f) % 1) * .6f, hBoden - .05f, y + .2f + ((r2 + q * .29f) % 1) * .6f)));
+					}
+					continue;
+				}
+				// Felsen: um Erzfelder gehäuft, sonst vereinzelt im Wald
+				if ((amErz && r1 < .09f) || (n > .55f && r1 > .985f) || r1 > .9985f)
+				{
+					float s = .25f + r2 * (amErz ? .55f : .9f);
+					var bf = new Basis(new Vector3(r2 - .5f, 1, r3 - .5f).Normalized(), r1 * 50).Scaled(new Vector3(s * (1 + r3 * .6f), s * (.6f + r2 * .5f), s));
+					Put("fels", new Transform3D(bf, new Vector3(x + .5f, hBoden - .1f * s, y + .5f)));
+					continue;
+				}
+				if (n > .56f && r1 < .62f)
 				{
 					float s = .36f + r2 * .34f, px = x + .2f + r2 * .6f, pz = y + .2f + ((h >> 7) & 255) / 255f * .6f;
 					var b = new Basis(Vector3.Up, r1 * 40).Scaled(new Vector3(s, s, s));
 					Put("nadel", new Transform3D(b, new Vector3(px, hBoden + 3.4f * s, pz)));
 					Put("stamm", new Transform3D(b, new Vector3(px, hBoden + .8f * s, pz)));
 				}
-				else if (n > .54f && r1 < .07f)
+				else if (n > .49f && r1 < .1f)
 				{
 					float s = .75f + r2 * .7f, px = x + .2f + r2 * .6f, pz = y + .5f;
 					var b = new Basis(Vector3.Up, r1 * 60).Scaled(new Vector3(s, s, s));
 					Put("laub", new Transform3D(b, new Vector3(px, hBoden, pz)));
 					Put("laubS", new Transform3D(b, new Vector3(px, hBoden, pz)));
 				}
-				else if (n > .5f && r1 < .07f)
+				else if ((n > .44f && r1 < .1f) || r1 < .012f)
 				{
 					float s = .7f + r2 * .9f;
 					Put("busch", new Transform3D(new Basis(Vector3.Up, r2 * 6).Scaled(new Vector3(s, s, s)), new Vector3(x + r1 * 10 % 1, hBoden, y + r2)));
@@ -150,5 +192,7 @@ void fragment() {
 		if (L.TryGetValue("nadel", out var na)) { Gruppe("nadel", nadel, na, 0, NAH); Gruppe("stamm", stamm, L["stamm"], 0, NAH, false); Gruppe("fern", fernNadel, na.ConvertAll(t => new Transform3D(t.Basis, t.Origin - new Vector3(0, .3f * t.Basis.Scale.Y, 0))), NAH, 0, false); }
 		if (L.TryGetValue("laub", out var la)) { Gruppe("laub", laub, la, 0, NAH); Gruppe("laubS", laubS, L["laubS"], 0, NAH, false); Gruppe("fernL", fernLaub, la.ConvertAll(t => new Transform3D(t.Basis, t.Origin + new Vector3(0, 2.5f * t.Basis.Scale.Y, 0))), NAH, 0, false); }
 		if (L.TryGetValue("busch", out var bu)) Gruppe("busch", busch, bu, 0, 70, false);
+		if (L.TryGetValue("schilf", out var sc)) Gruppe("schilf", schilf, sc, 0, 60, false);
+		if (L.TryGetValue("fels", out var fe)) { Gruppe("fels", fels, fe, 0, 220, false); ((GeometryInstance3D)kacheln[k][^1]).MaterialOverride = felsMat; }
 	}
 }
