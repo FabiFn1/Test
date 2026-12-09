@@ -21,8 +21,8 @@ public sealed class Ent
 	public string k;
 	public Bauwerk def;
 	// Zweiphasiger Schritt (siehe Sim.Step): 1 = Teile schon vorab bewegt, alter Stand in altT; pBew/pAkt = vorab bewegt
-	public int pz, pN0, pN1;
-	public bool pBew;
+	public int pz, pN0, pN1, bi, pFl;
+	public bool pBew, pFlGesetzt;
 	public double[] altT;
 	// Band
 	public List<Teil> it;
@@ -166,6 +166,8 @@ public sealed partial class Sim
 			else if (e.k is "mast" or "grossmast" or "zentrale") nodes.Add(e);
 			if (e.inv != null) machines.Add(e);
 		}
+		for (int i = 0; i < belts.Count; i++) { belts[i].bi = i; belts[i].pz = 0; }
+		for (int i = 0; i < splits.Count; i++) { splits[i].bi = i; splits[i].pz = 0; }
 		Shapes();
 		Wire();
 		Version++;
@@ -284,11 +286,14 @@ public sealed partial class Sim
 		{
 			// Hinten anhängen: bei einem vorab bewegten Band zählt der Stand vor der Bewegung (letztes altes Teil);
 			// das neue Teil wird zu seiner Zeit nachbewegt
-			if (b.pz == 1 && it.Count == b.pN0) { if (b.altT[b.pN0 - 1] < GAP) return false; }
+			bool vor = BandVorDran(b);
+			if (vor && b.pz == 1 && it.Count == b.pN0) { if (b.altT[b.pN0 - 1] < GAP) return false; }
 			else if (it.Count > 0 && it[^1].t < GAP) return false;
-			it.Add(new Teil(0, k)); b.sch = 0; return true;
+			it.Add(new Teil(0, k)); b.sch = 0;
+			if (vor) bMerk[b.bi] = 3;
+			return true;
 		}
-		if (b.pz == 1) Zurueck(b); // seitlich einsortieren: alter Stand komplett zurück
+		if (BandVorDran(b)) { if (b.pz == 1) Zurueck(b); bMerk[b.bi] = 3; } // seitlich einsortieren: alter Stand komplett zurück
 		foreach (var q in it) if (Math.Abs(q.t - .5) < GAP) return false;
 		int i = 0; while (i < it.Count && it[i].t > .5) i++;
 		it.Insert(i, new Teil(.5, k)); b.sch = 0; return true;
@@ -309,17 +314,21 @@ public sealed partial class Sim
 		if (h != int.MinValue && h != e.z) return false;
 		if (e.k is "verteiler" or "sortierer")
 		{
-			var l = e.buf;
-			double letzt = e.pz == 1 && l.Count == e.pN0 ? e.altT[e.pN0 - 1] : l.Count > 0 ? l[^1].t : 1;
+			var l = e.buf; bool vor = WeicheVorDran(e);
+			double letzt = vor && e.pz == 1 && l.Count == e.pN0 ? e.altT[e.pN0 - 1] : l.Count > 0 ? l[^1].t : 1;
 			if (l.Count >= 4 || (l.Count > 0 && letzt < GAP)) return false;
-			l.Add(new Weiche { k = k, d = d, t = 0, v = GV > 0 ? GV : 1.6 }); e.sch = 0; return true;
+			l.Add(new Weiche { k = k, d = d, t = 0, v = GV > 0 ? GV : 1.6 }); e.sch = 0;
+			if (vor) sMerk[e.bi] = 3;
+			return true;
 		}
 		if (e.k == "kreuzung")
 		{
-			var l = e.lanes[d % 2]; int vorN = d % 2 == 0 ? e.pN0 : e.pN1;
-			double letzt = e.pz == 1 && l.Count == vorN && vorN > 0 ? e.altT[(d % 2 == 0 ? 0 : e.pN0) + vorN - 1] : l.Count > 0 ? l[^1].t : 1;
+			var l = e.lanes[d % 2]; int vorN = d % 2 == 0 ? e.pN0 : e.pN1; bool vor = WeicheVorDran(e);
+			double letzt = vor && e.pz == 1 && l.Count == vorN && vorN > 0 ? e.altT[(d % 2 == 0 ? 0 : e.pN0) + vorN - 1] : l.Count > 0 ? l[^1].t : 1;
 			if (l.Count > 0 && letzt < GAP) return false;
-			l.Add(new Weiche { k = k, d = d, t = 0, v = GV }); e.sch = 0; return true;
+			l.Add(new Weiche { k = k, d = d, t = 0, v = GV }); e.sch = 0;
+			if (vor) sMerk[e.bi] = 3;
+			return true;
 		}
 		if (e.k == "zentrale") { Deliver(k); return true; }
 		if (e.inv != null) return Accept(e, k);
@@ -457,10 +466,16 @@ public sealed partial class Sim
 		// 1) parallel: jedes wache Band bewegt nur seine eigenen Teile (alter Stand wird gemerkt).
 		// 2) der Reihe nach: Übergaben an der Bandspitze. Bekommt ein Band ein Teil, bevor es an der Reihe ist,
 		//    wird es auf den alten Stand zurückgesetzt (Zurueck) und zu seiner Zeit wie bisher einzeln gerechnet.
-		if (Parallel) System.Threading.Tasks.Parallel.For(0, Teilstuecke(belts.Count), p => { var (a, z) = Stueck(p, belts.Count); for (int i = a; i < z; i++) BandVorab(belts[i], dt); });
+		int B = belts.Count;
+		if (bMerk.Length < B) bMerk = new byte[B * 2];
+		if (Parallel) System.Threading.Tasks.Parallel.For(0, Teilstuecke(B), p => { var (a, z) = Stueck(p, B); for (int i = a; i < z; i++) bMerk[i] = BandVorab(belts[i], dt); });
+		else for (int i = 0; i < B; i++) { belts[i].pz = 0; bMerk[i] = 3; }
 		Zeiten[5] = Zeiten[5] * .9 + Ms(t0) * .1;
-		foreach (var b in belts)
+		for (int i = 0; i < B; i++)
 		{
+			if (bMerk[i] == 0) continue; // nichts zu übergeben und nicht berührt: fertig
+			curB = i;
+			var b = belts[i];
 			var it = b.it;
 			bool bew;
 			if (b.pz == 1)
@@ -482,9 +497,14 @@ public sealed partial class Sim
 				GV = 0;
 			}
 		}
+		curB = int.MaxValue;
 		Zeiten[0] = Zeiten[0] * .9 + Ms(t0) * .1; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-		if (Parallel) System.Threading.Tasks.Parallel.For(0, Teilstuecke(splits.Count), p => { var (a, z) = Stueck(p, splits.Count); for (int i = a; i < z; i++) WeicheVorab(splits[i], dt); });
-		foreach (var e in splits) StepWeiche(e, dt);
+		int S = splits.Count;
+		if (sMerk.Length < S) sMerk = new byte[S * 2];
+		if (Parallel) System.Threading.Tasks.Parallel.For(0, Teilstuecke(S), p => { var (a, z) = Stueck(p, S); for (int i = a; i < z; i++) sMerk[i] = WeicheVorab(splits[i], dt); });
+		else for (int i = 0; i < S; i++) { splits[i].pz = 0; sMerk[i] = 3; }
+		for (int i = 0; i < S; i++) { if (sMerk[i] == 0) continue; curS = i; StepWeiche(splits[i], dt); }
+		curS = int.MaxValue;
 		Zeiten[1] = Zeiten[1] * .9 + Ms(t0) * .1; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
 		foreach (var e in machines) StepMaschine(e, dt);
 		Zeiten[2] = Zeiten[2] * .9 + Ms(t0) * .1; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -514,12 +534,21 @@ public sealed partial class Sim
 
 	static double[] Platz(Ent e, int n) { if (e.altT == null || e.altT.Length < n) e.altT = new double[Math.Max(8, n * 2)]; return e.altT; }
 
-	static void BandVorab(Ent b, double dt)
+	// Merker je Band/Weiche für den Schritt: 0 = fertig (nichts zu tun), sonst in Phase 2 der Reihe nach verbuchen
+	byte[] bMerk = Array.Empty<byte>(), sMerk = Array.Empty<byte>();
+	int curB = int.MaxValue, curS = int.MaxValue; // wer in Phase 2 gerade dran ist (danach: alle durch)
+	bool BandVorDran(Ent b) => b.bi > curB && b.bi < belts.Count && belts[b.bi] == b;
+	bool WeicheVorDran(Ent e) => e.bi > curS && e.bi < splits.Count && splits[e.bi] == e;
+
+	static byte BandVorab(Ent b, double dt)
 	{
 		var it = b.it; int n = it.Count;
-		if (n == 0 || b.sch > 0) return;
+		b.pz = 0;
+		if (n == 0) return 0;
+		if (b.sch > 0) { b.sch--; return 0; }
 		var alt = Platz(b, n); for (int i = 0; i < n; i++) alt[i] = it[i].t;
 		b.pN0 = n; b.pBew = BandBewegen(b, b.def.V * dt); b.pz = 1;
+		return (byte)(it[0].t >= 1 ? 1 : 0);
 	}
 
 	static bool WeicheBewegen(List<Weiche> l, double dt, bool kreuzung, int ab = 0)
@@ -534,30 +563,41 @@ public sealed partial class Sim
 		return akt;
 	}
 
-	static void WeicheVorab(Ent e, double dt)
+	static byte WeicheVorab(Ent e, double dt)
 	{
-		if (e.sch > 0) return;
+		e.pz = 0; e.pFlGesetzt = false;
+		if (e.sch > 0) { e.sch--; return 0; }
+		bool geben;
 		if (e.k is "verteiler" or "sortierer")
 		{
-			int n = e.buf.Count; if (n == 0) return;
+			int n = e.buf.Count; if (n == 0) return 0;
 			var alt = Platz(e, n); for (int i = 0; i < n; i++) alt[i] = e.buf[i].t;
 			e.pN0 = n; e.pBew = WeicheBewegen(e.buf, dt, false); e.pz = 1;
+			geben = e.buf[0].t >= 1;
 		}
 		else if (e.k == "kreuzung")
 		{
-			int n0 = e.lanes[0].Count, n1 = e.lanes[1].Count; if (n0 + n1 == 0) return;
+			int n0 = e.lanes[0].Count, n1 = e.lanes[1].Count; if (n0 + n1 == 0) return 0;
 			var alt = Platz(e, n0 + n1);
 			for (int i = 0; i < n0; i++) alt[i] = e.lanes[0][i].t;
 			for (int i = 0; i < n1; i++) alt[n0 + i] = e.lanes[1][i].t;
-			e.pN0 = n0; e.pN1 = n1; e.pz = 1; // Spuren werden in StepWeiche je Spur einzeln verbucht, darum hier nur die Bewegung
+			e.pN0 = n0; e.pN1 = n1; e.pz = 1;
 			e.pBew = WeicheBewegen(e.lanes[0], dt, true) | WeicheBewegen(e.lanes[1], dt, true);
+			geben = (n0 > 0 && e.lanes[0][0].t >= 1) || (n1 > 0 && e.lanes[1][0].t >= 1);
 		}
+		else return 3; // Greifer: immer der Reihe nach
+		if (geben) return 1;
+		// Nichts abzugeben: Ruhezähler schon hier wie am Ende von StepWeiche (alter Wert gemerkt, falls die Weiche noch etwas bekommt)
+		e.pFl = e.fl; e.pFlGesetzt = true;
+		if (e.pBew) e.fl = 0; else { e.fl = Math.Min(6, e.fl + 1); e.sch = e.fl; }
+		return 0;
 	}
 
 	/// <summary>Ein vorab bewegtes Band oder eine Weiche wird berührt, bevor es an der Reihe ist: alten Stand zurück</summary>
-	static void Zurueck(Ent e)
+	void Zurueck(Ent e)
 	{
 		e.pz = 0; var alt = e.altT;
+		if (e.it != null && e.buf == null && e.lanes == null) bMerk[e.bi] = 3; else sMerk[e.bi] = 3;
 		if (e.it != null && e.buf == null && e.lanes == null) { for (int i = 0; i < e.pN0; i++) e.it[i].t = alt[i]; return; }
 		if (e.k is "verteiler" or "sortierer") { for (int i = 0; i < e.pN0; i++) e.buf[i].t = alt[i]; return; }
 		for (int i = 0; i < e.pN0; i++) e.lanes[0][i].t = alt[i];
@@ -567,6 +607,7 @@ public sealed partial class Sim
 	readonly List<int> dsPuffer = new(3);
 	void StepWeiche(Ent e, double dt)
 	{
+		if (e.pz == 1 && e.pFlGesetzt) { e.fl = e.pFl; e.pFlGesetzt = false; } // Ruhezähler aus Phase 1 zurück: jetzt wird ganz verbucht
 		if (e.sch > 0) { e.sch--; return; }
 		bool akt = false;
 		if (e.k is "verteiler" or "sortierer")

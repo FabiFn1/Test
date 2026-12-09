@@ -99,6 +99,10 @@ public partial class Spiel : Node3D
 		if (args.Contains("--bild")) BildFuerPruefung(args);
 		if (!args.Contains("--bild")) { var vw = new Vorwaermen(); AddChild(vw); vw.Starte(this); }
 		if (args.Contains("--zeiten")) GetTree().CreateTimer(12).Timeout += () => { GD.Print("ZEITEN ", RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1e6, " Mio. Dreiecke, ", RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame), " Aufrufe", " | ", string.Join(" · ", Zeiten.OrderByDescending(q => q.Value).Select(q => $"{q.Key} {q.Value:0.00}")), "\nSPITZEN ", string.Join(" · ", Spitzen.OrderByDescending(q => q.Value).Select(q => $"{q.Key} {q.Value:0.0}"))); GetTree().Quit(); };
+		if (args.Contains("--ohne-tafeln")) { Oberflaeche.OhneOberflaeche = true; Oberflaeche.Einweisung.Visible = false; }
+		// Videoaufnahmen (mit --write-movie): langsame Kamerafahrt von oben bzw. Rundgang zu Fuß
+		if (args.Contains("--video-oben")) { var zv = Sim.Zentrale; if (Ich.An) Ich.Ausschalten(); Kamera.Setze(new Vector3(zv.x + 2, 0, zv.y + 2), 60); Kamera.Neigung = .8f; GetTree().ProcessFrame += () => { Kamera.GierenSoll += .004f; Kamera.AbstandSoll = Math.Max(26, Kamera.AbstandSoll - .1f); }; }
+		if (args.Contains("--video-fuss")) GetTree().ProcessFrame += () => { if (!Ich.An) return; float v = 1.6f / 30; float nx = Ich.X - MathF.Sin(Ich.Gieren) * v, nz = Ich.Z - MathF.Cos(Ich.Gieren) * v; if (Ich.Begehbar(nx, nz)) { Ich.X = nx; Ich.Z = nz; } else Ich.Gieren += .05f; Ich.Gieren += .0025f; };
 		if (args.Contains("--laufen")) GetTree().ProcessFrame += () => { if (Ich.An) { Ich.X = Math.Clamp(Ich.X + 4, 5, Schichtwerk.Welt.N - 5); } };
 		if (args.Contains("--messen")) { DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); var m = new Messung(); AddChild(m); m.Starte(this); }
 	}

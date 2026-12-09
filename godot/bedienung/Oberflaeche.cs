@@ -14,6 +14,7 @@ public partial class Oberflaeche : CanvasLayer
 	Bedienung bed;
 	ColorRect kreuz;
 	bool tafelnAus;
+	public bool OhneOberflaeche; // für Aufnahmen: nur das Bild
 	PanelContainer tafelRechts, tafelLinks;
 	Control wurzel;
 	Label ichHilfe, info, leistung, stromText, kasse, personal, msKopf, msName, msHinweis, inspTitel, inspText;
@@ -185,7 +186,7 @@ public partial class Oberflaeche : CanvasLayer
 	public override void _Process(double delta)
 	{
 		if (sim == null) return;
-		wurzel.Visible = spiel.Titel == null;
+		wurzel.Visible = spiel.Titel == null && !OhneOberflaeche;
 		tafelRechts.Visible = tafelLinks.Visible = !tafelnAus;
 		Einweisung.Modulate = tafelnAus ? new Color(1, 1, 1, 0) : Colors.White;
 		foreach (var (art, text) in sim.Meldungen) { if (art == "toast") Toast(text); else if (art == "sfx") spiel.Klang.Spiele(text); else if (art == "meilenstein") { leisteSig = ""; spiel.Klang.Spiele("meilenstein"); } }
