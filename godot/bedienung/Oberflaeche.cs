@@ -462,6 +462,9 @@ public partial class Oberflaeche : CanvasLayer
 		var sch = new HBoxContainer(); v.AddChild(sch);
 		sch.AddChild(new Label { Text = "Schatten", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
 		foreach (var s in new[] { "hoch", "niedrig", "aus" }) sch.AddChild(Knopf(s, () => { spiel.SchattenStufe = s; spiel.EinstellungenSpeichern(); }));
+		var tk = new CheckButton { Text = "Teile auf Bändern aus der Ferne zeigen", ButtonPressed = spiel.TeileFernKloetze, FocusMode = Control.FocusModeEnum.None };
+		tk.Toggled += b => { spiel.TeileFernKloetze = b; spiel.EinstellungenSpeichern(); };
+		v.AddChild(tk);
 		var we = new CheckButton { Text = "Wetter", ButtonPressed = spiel.Atmosphaere.WetterAn, FocusMode = Control.FocusModeEnum.None };
 		we.Toggled += b => { spiel.Atmosphaere.WetterAn = b; spiel.EinstellungenSpeichern(); };
 		v.AddChild(we);

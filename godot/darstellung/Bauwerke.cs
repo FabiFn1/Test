@@ -195,35 +195,49 @@ public partial class Bauwerke : Node3D
 	}
 
 	/// <summary>Drehende Teile: nur in Kameranähe, jedes Bild neu</summary>
-	public void Drehen(double zeit, Vector3 mitte, float weite)
+	// Drehende Teile: im Umkreis von DREH_NAH um die Kamera jedes Bild bewegt, weiter weg stehend
+	// (die ferne Gruppe wird nur alle 30 Bilder oder bei Änderungen am Werk neu gesetzt)
+	public const float DREH_NAH = 80;
+	readonly Dictionary<string, MultiMeshInstance3D> drehFern = new();
+	readonly Dictionary<string, List<Transform3D>> drehListeNah = new(), drehListeFern = new();
+	int drehBild, drehVersion = -1;
+
+	public void Drehen(double zeit, Vector3 auge)
 	{
-		var proArt = new Dictionary<string, List<Transform3D>>();
+		bool fernNeu = drehBild++ % 30 == 0 || drehVersion != sim.Version;
+		drehVersion = sim.Version;
 		foreach (var (name, _) in drehNetz)
 		{
-			var liste = new List<Transform3D>();
+			if (!drehListeNah.TryGetValue(name, out var nah)) { drehListeNah[name] = nah = new(); drehListeFern[name] = new(); }
+			var fern = drehListeFern[name];
+			nah.Clear(); if (fernNeu) fern.Clear();
+			var m = modelle[name]; var piv = m.Drehteile[0].drehpunkt;
 			foreach (var e in sim.Art(name))
 			{
-				if (Math.Abs(e.x - mitte.X) > weite || Math.Abs(e.y - mitte.Z) > weite) continue;
-				var m = modelle[name];
-				float s = e.def.S, w;
-				if (name is "greifer" or "langgreifer") w = (e.h >= 0 ? Mathf.Pi : 0) + Mathf.Pi * (float)Math.Min(1, e.t / .55);
+				float s = e.def.S, cx = e.x + s / 2, cz = e.y + s / 2, cy = YL(e.z);
+				float dx = cx - auge.X, dy = cy - auge.Y, dz = cz - auge.Z;
+				bool istNah = dx * dx + dy * dy + dz * dz < DREH_NAH * DREH_NAH;
+				if (!istNah && !fernNeu) continue;
+				float w;
+				if (!istNah) w = e.id % 7;
+				else if (name is "greifer" or "langgreifer") w = (e.h >= 0 ? Mathf.Pi : 0) + Mathf.Pi * (float)Math.Min(1, e.t / .55);
 				else w = e.st == "ok" ? (float)(zeit * 3 + e.id) : (e.id % 7);
-				var piv = m.Drehteile[0].drehpunkt;
-				var basis = new Basis(Vector3.Up, -e.r * Mathf.Pi / 2);
-				var ort = new Transform3D(basis, new Vector3(e.x + s / 2, YL(e.z), e.y + s / 2));
+				var ort = new Transform3D(new Basis(Vector3.Up, -e.r * Mathf.Pi / 2), new Vector3(cx, cy, cz));
 				var dreh = new Transform3D(Basis.Identity, piv) * new Transform3D(new Basis(Vector3.Up, w), Vector3.Zero) * new Transform3D(Basis.Identity, -piv);
-				liste.Add(ort * dreh);
+				(istNah ? nah : fern).Add(ort * dreh);
 			}
-			proArt[name] = liste;
+			Setzen(drehMM, name, nah);
+			if (fernNeu) Setzen(drehFern, name, fern);
 		}
-		foreach (var (name, liste) in proArt)
-		{
-			if (!drehMM.TryGetValue(name, out var mi)) { mi = new MultiMeshInstance3D { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = drehNetz[name] } }; AddChild(mi); drehMM[name] = mi; }
-			var mm = mi.Multimesh;
-			if (mm.InstanceCount < liste.Count) mm.InstanceCount = liste.Count + 64;
-			mm.VisibleInstanceCount = liste.Count;
-			for (int i = 0; i < liste.Count; i++) mm.SetInstanceTransform(i, liste[i]);
-		}
+	}
+
+	void Setzen(Dictionary<string, MultiMeshInstance3D> gruppe, string name, List<Transform3D> liste)
+	{
+		if (!gruppe.TryGetValue(name, out var mi)) { mi = new MultiMeshInstance3D { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = drehNetz[name] } }; AddChild(mi); gruppe[name] = mi; }
+		var mm = mi.Multimesh;
+		if (mm.InstanceCount < liste.Count) mm.InstanceCount = liste.Count + 64;
+		mm.VisibleInstanceCount = liste.Count;
+		for (int i = 0; i < liste.Count; i++) mm.SetInstanceTransform(i, liste[i]);
 	}
 
 	// ---------- Laufende Teile ----------
@@ -277,6 +291,8 @@ void fragment() {
 	}
 	const string FERN = "_fern";
 	public bool TeileAlleFern; // Draufsicht von weit oben: alle Teile als Klötzchen
+	/// <summary>Teile ganz ausblenden (Draufsicht ab TeileAusAb, wenn keine Klötzchen gewünscht): das Band zeigt dann nur seine laufenden Pfeile</summary>
+	public void TeileAus() { foreach (var mm in teileMM.Values) mm.VisibleInstanceCount = 0; }
 	Vector3 teileAuge; const float TEILE_NAH2 = 40 * 40;
 
 	const float IY = .405f;
@@ -306,8 +322,7 @@ void fragment() {
 		// Nur was im Bild liegt: Sichtpyramide der Kamera (Normalen zeigen nach außen)
 		var cam = GetViewport().GetCamera3D();
 		var ebenen = cam != null ? cam.GetFrustum().ToArray() : Array.Empty<Plane>();
-		// In der Fernansicht wird nur jedes zweite Bild neu gerechnet – dafür mit breitem Rand, damit beim Drehen nichts fehlt
-		float rand = TeileAlleFern ? 40 : 1.5f;
+		const float rand = 1.5f;
 		bool ImBild(float px, float py, float pz) { foreach (var e in ebenen) if (e.DistanceTo(new Vector3(px, py, pz)) > rand) return false; return true; }
 		System.Threading.Tasks.Parallel.For(0, PS, p =>
 		{

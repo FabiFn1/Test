@@ -152,7 +152,9 @@ public partial class Spiel : Node3D
 
 	// Zeitmessung je Abschnitt (F3 zeigt die teuersten)
 	readonly System.Diagnostics.Stopwatch uhr = new();
-	int teileBild;
+	/// <summary>Ab diesem Kameraabstand (Draufsicht) werden Teile auf Bändern nicht mehr einzeln gezeichnet</summary>
+	public float TeileFernAb = 90;
+	public bool TeileFernKloetze; // statt ausblenden als Klötzchen zeigen (Menü → Grafik)
 	public readonly Dictionary<string, double> Zeiten = new(), Spitzen = new(), Letzte = new();
 	int haengerZahl;
 	/// <summary>Bilder über 100 ms werden mit den Zeiten je Abschnitt in user://haenger.txt notiert (zur Fehlersuche)</summary>
@@ -198,11 +200,13 @@ public partial class Spiel : Node3D
 		bool ich = Ich.An;
 		var mitte = ich ? new Vector3(Ich.X, 0, Ich.Z) : Kamera.Ziel;
 		float weite = ich ? 90 : Math.Max(40, Kamera.Abstand * 1.6f);
-		Bauwerke.Drehen(zeit, mitte, Math.Min(weite, ich ? 50 : 120));
+		var auge = ich ? Ich.Cam.GlobalPosition : Kamera.GlobalPosition;
+		Bauwerke.Drehen(zeit, auge);
 		Uhr("Bauwerke.Drehen");
-		Bauwerke.TeileAlleFern = !ich && Kamera.Abstand > 90;
-		teileBild++;
-		if (!Bauwerke.TeileAlleFern || teileBild % 2 == 0 || Sim.G.speed == 0) Bauwerke.TeileZeichnen(mitte, !ich && Kamera.Abstand > 200 ? weite * 1.2f : weite, Sim.Rest, ich ? Ich.Cam.GlobalPosition : Kamera.GlobalPosition);
+		// Teile auf Bändern: nah als Form, ab 90 (Draufsicht) als Klötzchen oder – Standard – gar nicht; die Bänder laufen dann nur mit ihren Pfeilen
+		Bauwerke.TeileAlleFern = !ich && Kamera.Abstand > TeileFernAb;
+		if (Bauwerke.TeileAlleFern && !TeileFernKloetze) Bauwerke.TeileAus();
+		else Bauwerke.TeileZeichnen(mitte, !ich && Kamera.Abstand > 200 ? weite * 1.2f : weite, Sim.Rest, auge);
 		Uhr("Bauwerke.TeileZeichnen");
 		// Arbeiter: in der Ich-Perspektive in Menschengröße (ein Feld ≈ 2 m)
 		Bauwerke.ArbeiterZeichnen(ich ? 2f : 1.3f);
@@ -226,7 +230,9 @@ public partial class Spiel : Node3D
 		}
 		else
 		{
-			sonne.DirectionalShadowMaxDistance = Math.Clamp(Kamera.Abstand * (SchattenStufe == "hoch" ? 2.2f : 1.4f), 40, SchattenStufe == "hoch" ? 320 : 180);
+			// an die Kamerahöhe gekoppelt: von weit oben reicht ein kurzer Schattenbereich um den Blickpunkt
+			float h = Kamera.Abstand;
+			sonne.DirectionalShadowMaxDistance = h <= 120 ? Math.Clamp(h * (SchattenStufe == "hoch" ? 2.2f : 1.4f), 40, 260) : Math.Max(90, (SchattenStufe == "hoch" ? 260 : 160) - (h - 120) * .3f);
 			sonne.DirectionalShadowSplit1 = .1f; sonne.DirectionalShadowSplit2 = .2f; sonne.DirectionalShadowSplit3 = .5f;
 			sonne.DirectionalShadowMode = Kamera.Abstand > 220 || SchattenStufe == "niedrig" ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
 		}
@@ -237,7 +243,7 @@ public partial class Spiel : Node3D
 	public void EinstellungenSpeichern()
 	{
 		var d = new Godot.Collections.Dictionary { ["maus"] = Ich.Empfindlichkeit, ["fov"] = Ich.Sichtfeld, ["umkehren"] = Ich.Umgekehrt, ["schatten"] = SchattenStufe,
-			["wetter"] = Atmosphaere.WetterAn, ["platz"] = Platz, ["tagnacht"] = TagNacht, ["gesamt"] = Klang.Gesamt, ["effekte"] = Klang.Effekte, ["musik"] = Klang.Musik, ["werkshalle"] = Klang.Werkshalle };
+			["wetter"] = Atmosphaere.WetterAn, ["teileKloetze"] = TeileFernKloetze, ["platz"] = Platz, ["tagnacht"] = TagNacht, ["gesamt"] = Klang.Gesamt, ["effekte"] = Klang.Effekte, ["musik"] = Klang.Musik, ["werkshalle"] = Klang.Werkshalle };
 		using var f = FileAccess.Open(EINST, FileAccess.ModeFlags.Write); f?.StoreString(Json.Stringify(d));
 	}
 
@@ -258,6 +264,7 @@ public partial class Spiel : Node3D
 		if (d.ContainsKey("schatten")) SchattenStufe = (string)d["schatten"];
 		if (d.ContainsKey("tagnacht")) TagNacht = (bool)d["tagnacht"];
 		if (d.ContainsKey("wetter")) Atmosphaere.WetterAn = (bool)d["wetter"];
+		if (d.ContainsKey("teileKloetze")) TeileFernKloetze = (bool)d["teileKloetze"];
 		if (d.ContainsKey("gesamt")) { Klang.Gesamt = (float)d["gesamt"]; Klang.Effekte = (float)d["effekte"]; Klang.Musik = (float)d["musik"]; Klang.Werkshalle = (float)d["werkshalle"]; Klang.Lautstaerken(); }
 	}
 
